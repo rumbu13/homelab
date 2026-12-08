@@ -1,0 +1,176 @@
+#!/bin/bash
+# setup-frigate.sh - Frigate NVR (object detection) in CT 175 "frigate" on pve01 (192.168.10.175).
+#   Cameras:    Techage (Chinese OEM) cameras, RTSP addresses found by cam-discover.sh -> /root/frigate-cameras.tsv
+#   Detection:  Intel UHD 630 (OpenVINO) - the RTX 5070 Ti stays free for AI; decoding on the iGPU (VAAPI)
+#   Recording:  events only (no 24/7). Frigate keeps only clips with people/cars/animals:
+#               alerts 14 days, detections 7 days, on the NVR share "cameras" (user svc-frigate)
+#   MQTT:       dedicated broker CT 164 (user "frigate") -> Home Assistant Frigate integration
+#   UI:         https://192.168.10.175:8971 (login; admin password printed at first start) - internal only
+#
+# Run on pve01 after cam-discover.sh (asks for 2 passwords):  sudo bash /tmp/setup-frigate.sh
+set -u
+ID=175; IP=192.168.10.175; NVR=${NVR:-192.168.1.202}
+T=9
+step() { echo; echo "[$1/$T] $2"; }; ok() { echo "      ✓ $1"; }; die() { echo "      ✗ $1 - stopping"; exit 1; }
+command -v jq >/dev/null || apt-get -y -qq install jq >/dev/null
+
+step 1 "Checking + logins (nothing is stored except the SMB and MQTT passwords, root-only)"
+[ "$(hostname)" = pve01 ] || die "run on pve01"
+pct status $ID >/dev/null 2>&1 && die "CT $ID already exists"
+RD=""; for r in /sys/class/drm/renderD*; do [ "$(cat $r/device/vendor 2>/dev/null)" = 0x8086 ] && RD=/dev/dri/$(basename $r); done
+[ -n "$RD" ] || die "Intel iGPU render device not found (is the UHD 630 enabled?)"
+ok "Intel iGPU: $RD"
+read -r -s -p "      NVR Samba password for svc-frigate: " SP; echo
+read -r -s -p "      New MQTT password for user 'frigate' (min 10 chars): " MP; echo
+[ ${#MP} -ge 10 ] || die "MQTT password too short"
+
+step 2 "Cameras from /root/frigate-cameras.tsv (made by cam-discover.sh)"
+[ -s /root/frigate-cameras.tsv ] || die "no /root/frigate-cameras.tsv - run cam-discover.sh first"
+CAMS=$(grep -v '^#' /root/frigate-cameras.tsv | grep .)
+N=$(echo "$CAMS" | grep -c .)
+echo "$CAMS" | awk -F'\t' '{printf "      - %-18s detect on sub stream %sx%s\n", $1, $4, $5}'
+ok "$N cameras"
+
+step 3 "NVR share 'cameras' on pve01 (CIFS, for Frigate clips)"
+mkdir -p /mnt/nvr/cameras
+umask 077; printf 'username=svc-frigate\npassword=%s\n' "$SP" > /root/.smb-frigate; unset SP; umask 022
+grep -q "/mnt/nvr/cameras " /etc/fstab || echo "//$NVR/cameras /mnt/nvr/cameras cifs credentials=/root/.smb-frigate,uid=100000,gid=100000,file_mode=0660,dir_mode=0770,_netdev,x-systemd.automount 0 0" >> /etc/fstab
+systemctl daemon-reload; mount /mnt/nvr/cameras 2>/dev/null; ls /mnt/nvr/cameras >/dev/null 2>&1
+mountpoint -q /mnt/nvr/cameras && mkdir -p /mnt/nvr/cameras/frigate && ok "mounted ($(df -h --output=avail /mnt/nvr/cameras | tail -1 | xargs) free)" \
+  || die "cannot mount //$NVR/cameras as svc-frigate (password? share name?)"
+
+step 4 "MQTT user 'frigate' on the broker (CT 164 on pve02)"
+echo "      run this ON pve02 (it is printed again in the summary):"
+echo "        sudo pct exec 164 -- bash -c 'printf \"\\nuser frigate\\ntopic readwrite frigate/#\\n\" >> /etc/mosquitto/acl'"
+echo "        sudo pct exec 164 -- mosquitto_passwd /etc/mosquitto/passwd frigate      (enter the same MQTT password)"
+echo "        sudo pct exec 164 -- systemctl reload mosquitto"
+
+step 5 "Creating CT $ID 'frigate' (Debian 13, 4 cores, 4 GB, 16 GB NVMe, VLAN 10, $IP) - ~30 s"
+TPL=$(ls /var/lib/vz/template/cache/ | grep -E '^debian-13-standard_.*_amd64\.tar\.zst$' | sort -V | tail -1)
+pct create $ID local:vztmpl/$TPL --hostname frigate --ostype debian --unprivileged 1 \
+  --features nesting=1,keyctl=1 --cores 4 --memory 4096 --swap 1024 --rootfs local-zfs:16 \
+  --net0 name=eth0,bridge=vmbr0,tag=10,ip=$IP/24,gw=192.168.10.1 \
+  --nameserver 192.168.10.1 --searchdomain home.rumbu.ro --onboot 1 --tags cameras \
+  --dev0 $RD,mode=0666 --mp0 /mnt/nvr/cameras/frigate,mp=/media/frigate >/dev/null || die "pct create failed"
+pct start $ID
+echo -n "      waiting for the network"; for i in $(seq 1 30); do pct exec $ID -- ping -c1 -W1 deb.debian.org >/dev/null 2>&1 && break; echo -n "."; sleep 2; done; echo
+ok "CT $ID running, iGPU passed through, clips -> NVR"
+
+step 6 "Docker (official repo) - apt, ~2 min"
+pct exec $ID -- bash -c 'set -e; export DEBIAN_FRONTEND=noninteractive
+  apt-get update -qq && apt-get -y -qq full-upgrade >/dev/null && apt-get -y -qq install ca-certificates curl >/dev/null
+  install -d -m 755 /etc/apt/keyrings; curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc
+  echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/debian trixie stable" > /etc/apt/sources.list.d/docker.list
+  apt-get update -qq && apt-get -y -qq install docker-ce docker-ce-cli containerd.io docker-compose-plugin >/dev/null
+  echo "      ✓ $(docker --version)"' || die "docker install failed"
+
+step 7 "Frigate config ($N cameras, OpenVINO on the iGPU, clips only)"
+CFG=$(mktemp)
+{
+cat <<EOF
+# Frigate - generated by setup-frigate.sh. Edit in the UI (Settings > Configuration editor).
+mqtt:
+  host: 192.168.10.164
+  user: frigate
+  password: "{FRIGATE_MQTT_PASSWORD}"
+detectors:
+  ov:
+    type: openvino
+    device: GPU
+model:
+  width: 300
+  height: 300
+  input_tensor: nhwc
+  input_pixel_format: bgr
+  path: /openvino-model/ssdlite_mobilenet_v2.xml
+  labelmap_path: /openvino-model/coco_91cl_bkgr.txt
+tls:
+  enabled: false        # NPM does HTTPS; HA connects on plain http :8971 (with login)
+ffmpeg:
+  hwaccel_args: preset-vaapi
+objects:
+  track: [person, car, dog, cat]
+record:
+  enabled: true
+  retain:
+    days: 0
+  alerts:
+    retain:
+      days: 14
+  detections:
+    retain:
+      days: 7
+snapshots:
+  enabled: true
+  retain:
+    default: 14
+go2rtc:
+  streams:
+EOF
+echo "$CAMS" | while IFS=$'\t' read -r n hi lo w h; do
+  echo "    $n: \"$hi\""
+  echo "    ${n}_sub: \"$lo\""
+done
+echo "cameras:"
+echo "$CAMS" | while IFS=$'\t' read -r n hi lo w h; do cat <<EOF
+  $n:
+    ffmpeg:
+      output_args:
+        record: preset-record-generic-audio-aac
+      inputs:
+        - path: rtsp://127.0.0.1:8554/$n
+          input_args: preset-rtsp-restream
+          roles: [record]
+        - path: rtsp://127.0.0.1:8554/${n}_sub
+          input_args: preset-rtsp-restream
+          roles: [detect]
+    detect:
+      width: ${w:-640}
+      height: ${h:-360}
+      fps: 5
+EOF
+done
+} > $CFG
+pct exec $ID -- mkdir -p /opt/frigate/config
+pct push $ID $CFG /opt/frigate/config/config.yml --perms 600; rm -f $CFG
+pct exec $ID -- bash -c "umask 077; printf 'FRIGATE_MQTT_PASSWORD=%s\n' '$MP' > /opt/frigate/.env"; unset MP
+cat > /tmp/frigate-compose.yml <<EOF
+services:
+  frigate:
+    image: ghcr.io/blakeblackshear/frigate:stable
+    container_name: frigate
+    restart: unless-stopped
+    shm_size: "512mb"
+    devices:
+      - $RD:$RD
+    env_file: .env
+    environment:
+      - TZ=Europe/Bucharest
+    volumes:
+      - /etc/localtime:/etc/localtime:ro
+      - ./config:/config
+      - /media/frigate:/media/frigate
+      - type: tmpfs
+        target: /tmp/cache
+        tmpfs:
+          size: 1000000000
+    ports:
+      - "8971:8971"
+      - "8554:8554"
+      - "8555:8555/tcp"
+      - "8555:8555/udp"
+EOF
+pct push $ID /tmp/frigate-compose.yml /opt/frigate/docker-compose.yml; rm -f /tmp/frigate-compose.yml
+ok "config for $N cameras written (/opt/frigate/config/config.yml)"
+
+step 8 "Pulling and starting Frigate (~1.5 GB, a few min)"
+pct exec $ID -- bash -c 'cd /opt/frigate && docker compose pull -q && docker compose up -d' >/dev/null 2>&1 || die "compose failed"
+echo -n "      waiting for the UI"; for i in $(seq 1 60); do pct exec $ID -- curl -sk -m 3 -o /dev/null https://127.0.0.1:8971/ && R=1 && break; echo -n "."; sleep 5; done; echo
+[ -n "${R:-}" ] && ok "Frigate UI up" || echo "      ! UI not up yet - pct exec $ID -- docker logs --tail 40 frigate"
+PW=$(pct exec $ID -- docker logs frigate 2>&1 | grep -iA2 "password" | grep -oE "Password: [^ ]+" | head -1)
+
+step 9 "Summary"
+echo "      Frigate UI : https://$IP:8971   user admin   ${PW:-(password: pct exec $ID -- docker logs frigate | grep -i password)}"
+echo "      Cameras    : $N (from /root/frigate-cameras.tsv), detect on the sub stream, event clips on the NVR"
+echo "      Check      : UI > System metrics: detector 'ov' inference ~10-20 ms, CPU low"
+echo "      ON pve02   : add the MQTT user (step 4 commands), then: pct exec $ID -- docker restart frigate"

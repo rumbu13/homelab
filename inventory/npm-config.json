@@ -1,0 +1,57 @@
+{
+  "_source": "Captured from the NPM API on 2026-12-01 after cleanup and optimization (NPM 2.12.6). The on-disk database.sqlite is unreadable; this file replaces it.",
+  "_note": "Targets are the OLD SDN addresses. On the rebuilt host, 10.10.10.X becomes 192.168.10.X (VMID = last octet). Hosts marked obsolete belong to services that were dropped.",
+  "certificate": {
+    "type": "letsencrypt",
+    "domains": ["*.rumbu.ro", "rumbu.ro"],
+    "dns_challenge": "zoneedit",
+    "expires": "2027-03-01",
+    "files": "npm-data.tgz -> etc/letsencrypt (read cleanly)"
+  },
+  "default_site": "444",
+  "access_lists": [
+    {
+      "name": "Local LAN",
+      "satisfy_any": false,
+      "pass_auth": false,
+      "clients": [
+        {"directive": "allow", "address": "192.168.1.0/24"},
+        {"directive": "allow", "address": "192.168.10.0/24"}
+      ],
+      "todo": "add the WireGuard subnet when the VPN is set up"
+    }
+  ],
+  "proxy_host_defaults": {
+    "certificate": "*.rumbu.ro wildcard",
+    "http2_support": true,
+    "block_exploits": true,
+    "allow_websocket_upgrade": true,
+    "caching_enabled": false
+  },
+  "proxy_hosts": [
+    {"domains": ["vault.rumbu.ro", "vaultwarden.rumbu.ro"], "scheme": "http", "target": "10.10.10.135", "port": 8000, "access_list": null, "ssl_forced": true, "hsts": true},
+    {"domains": ["emby.rumbu.ro"], "scheme": "http", "target": "10.10.10.110", "port": 8096, "access_list": null},
+    {"domains": ["metube.rumbu.ro"], "scheme": "http", "target": "10.10.10.127", "port": 8081, "access_list": "Local LAN"},
+    {"domains": ["qbit.rumbu.ro"], "scheme": "http", "target": "10.10.10.108", "port": 8090, "access_list": "Local LAN"},
+    {"domains": ["prowlarr.rumbu.ro"], "scheme": "http", "target": "10.10.10.120", "port": 9696, "access_list": "Local LAN"},
+    {"domains": ["bazarr.rumbu.ro"], "scheme": "http", "target": "10.10.10.122", "port": 6767, "access_list": "Local LAN"},
+    {"domains": ["lidarr.rumbu.ro"], "scheme": "http", "target": "10.10.10.123", "port": 8686, "access_list": "Local LAN"},
+    {"domains": ["radarr.rumbu.ro"], "scheme": "http", "target": "10.10.10.124", "port": 7878, "access_list": "Local LAN"},
+    {"domains": ["sonarr.rumbu.ro"], "scheme": "http", "target": "10.10.10.125", "port": 8989, "access_list": "Local LAN"},
+    {"domains": ["comfy.rumbu.ro"], "scheme": "http", "target": "10.10.10.114", "port": 8188, "access_list": "Local LAN"},
+    {"domains": ["forge.rumbu.ro"], "scheme": "http", "target": "10.10.10.114", "port": 7860, "access_list": "Local LAN"},
+    {"domains": ["frigate.rumbu.ro", "nvr.rumbu.ro"], "scheme": "http", "target": "10.10.10.142", "port": 5000, "access_list": "Local LAN", "status": "later: Frigate moves to M720q #2"},
+    {"domains": ["go2rtc.rumbu.ro"], "scheme": "http", "target": "10.10.10.142", "port": 1984, "access_list": "Local LAN", "status": "later: Frigate moves to M720q #2"},
+    {"domains": ["proxmox.rumbu.ro", "pve.rumbu.ro"], "scheme": "https", "target": "192.168.1.197", "port": 8006, "access_list": "Local LAN"},
+    {"domains": ["unifi.rumbu.ro"], "scheme": "https", "target": "192.168.1.1", "port": 443, "access_list": "Local LAN"},
+    {"domains": ["proxy.rumbu.ro"], "scheme": "http", "target": "localhost", "port": 81, "access_list": "Local LAN"},
+    {"domains": ["photo.rumbu.ro"], "scheme": "http", "target": "10.10.10.151", "port": 2283, "access_list": null, "status": "obsolete: Immich dropped"},
+    {"domains": ["syncthing.rumbu.ro"], "scheme": "http", "target": "10.10.10.150", "port": 8384, "access_list": "Local LAN", "status": "obsolete: Syncthing dropped"},
+    {"domains": ["pbs.rumbu.ro"], "scheme": "http", "target": "10.10.10.105", "port": 8007, "access_list": "Local LAN", "status": "obsolete: old PBS dropped"},
+    {"domains": ["dns.rumbu.ro"], "scheme": "http", "target": "10.10.10.100", "port": 5380, "access_list": "Local LAN", "status": "obsolete: Technitium dropped"}
+  ],
+  "streams": [
+    {"incoming_port": 8554, "target": "frigate.pan", "port": 8554, "tcp": true, "udp": true, "status": "later: with Frigate"},
+    {"incoming_port": 6666, "target": "qbit.pan", "port": 6666, "tcp": true, "udp": true, "status": "redundant: the router forwards 6666 straight to qBittorrent; do not recreate"}
+  ]
+}

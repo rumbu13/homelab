@@ -1,0 +1,247 @@
+#!/bin/bash
+# homelab-updates - Home Assistant update entities (via MQTT) for a Proxmox host and its containers.
+#
+#   What it tracks on this host:
+#     host_apt            Proxmox host packages                      install = apt full-upgrade
+#     ct<ID>_apt          packages inside every running container     install = vzdump snapshot, then apt full-upgrade
+#     ct<ID>_docker_<x>   docker compose stacks in /opt/<x>/          install = vzdump snapshot, then compose up -d
+#     ct<ID>_emby         Emby Server (.deb, GitHub releases)         install = vzdump snapshot, then dpkg -i new .deb
+#   Plus a "Rescan" button per host.
+#
+#   sudo bash homelab-updates setup     install on this host (asks for the MQTT password once)
+#   homelab-updates scan                check everything, publish to HA (timer: daily 06:15 + after boot)
+#   homelab-updates listen              wait for "Install" from HA (systemd service)
+#   homelab-updates install <item>      update one item by hand (same as pressing Install in HA)
+#
+#   Safety: it only acts on items it published itself (allow-list in /var/lib/homelab-updates/items),
+#   items listed in NOINSTALL are shown but get no Install button, containers are snapshotted first.
+set -u
+CONF=/etc/homelab-updates.conf
+STATE=/var/lib/homelab-updates
+LOCK=/run/homelab-updates.lock
+H=$(hostname)
+BASE=homelab/updates/$H
+DISC=homeassistant/update/$H
+
+log()  { echo "$(date '+%F %T') $*"; }
+step() { echo; echo "[$1/$2] $3"; }
+ok()   { echo "      ✓ $1"; }
+die()  { echo "      ✗ $1"; exit 1; }
+load() { [ -r $CONF ] || die "missing $CONF - run: sudo bash $0 setup"; . $CONF; }
+pub()  { mosquitto_pub -h "$MQTT_HOST" -u "$MQTT_USER" -P "$MQTT_PASS" -r -t "$1" -m "$2"; }
+
+# ---------- runs inside a container: pull images, compare running vs pulled ----------
+DOCKER_CHECK='cd "$1" || exit 1
+(docker compose pull -q || docker-compose pull -q) >/dev/null 2>&1
+lbl() { x=$(docker image inspect -f "{{index .Config.Labels \"org.opencontainers.image.version\"}}" "$1" 2>/dev/null)
+        case "$x" in ""|"<no value>") docker image inspect -f "{{.Created}}" "$1" 2>/dev/null | cut -c1-10 ;; *) echo "$x" ;; esac; }
+cs=$(docker ps -aq --filter "label=com.docker.compose.project.working_dir=$1"); [ -n "$cs" ] || cs=$(docker ps -aq)
+for c in $cs; do
+  ref=$(docker inspect -f "{{.Config.Image}}" $c); run=$(docker inspect -f "{{.Image}}" $c)
+  new=$(docker image inspect -f "{{.Id}}" "$ref" 2>/dev/null); new=${new:-$run}
+  iv=$(lbl $run); lv=$(lbl $new); [ "$run" != "$new" ] && [ "$iv" = "$lv" ] && lv="$lv (new build)"
+  echo "$ref|$iv|$lv"
+done'
+
+# ---------- publishing ----------
+report() { # id kind ctid arg device_id device_name entity_name installed latest summary url
+  local id=$1 kind=$2 ct=$3 arg=$4 dev=$5 dn=$6 en=$7 inst=$8 lat=$9 sum=${10} url=${11} can=1 cfg st
+  case " ${NOINSTALL:-} " in *" $id "*) can=0 ;; esac
+  echo "$id|$kind|$ct|$arg|$can" >> $STATE/items.new
+  cfg=$(jq -nc --arg id "$id" --arg h "$H" --arg dev "$dev" --arg dn "$dn" --arg n "$en" --arg b "$BASE" --arg can "$can" '
+    {name:$n, unique_id:("homelab_"+$h+"_"+$id), object_id:($h+"_"+$id),
+     state_topic:($b+"/"+$id+"/state"), availability_topic:($b+"/status"),
+     device:({identifiers:["homelab_"+$h+"_"+$dev], name:$dn, manufacturer:"homelab"}
+             + (if $dev=="host" then {model:"Proxmox VE host"} else {model:"LXC container", via_device:("homelab_"+$h+"_host")} end))}
+    + (if $can=="1" then {command_topic:($b+"/"+$id+"/cmd"), payload_install:"install"} else {} end)')
+  st=$(jq -nc --arg i "$inst" --arg l "$lat" --arg t "$en" --arg s "${sum:0:250}" --arg u "$url" '
+    {installed_version:$i, latest_version:$l, title:$t, release_summary:$s, in_progress:false}
+    + (if $u=="" then {} else {release_url:$u} end)')
+  echo "$st" > $STATE/$id.json
+  pub "$DISC/$id/config" "$cfg"; pub "$BASE/$id/state" "$st"
+  [ "$inst" = "$lat" ] && log "  $id: $inst (up to date)" || log "  $id: $inst -> $lat"
+}
+
+apt_report() { # id kind ctid device_id device_name base_version packages
+  local n=0 lat=$6 sum="up to date"
+  [ -n "$7" ] && n=$(wc -l <<<"$7")
+  [ "$n" -gt 0 ] && { lat="$6 + $n updates"; sum="$n: $(tr '\n' ' ' <<<"$7")"; }
+  report "$1" "$2" "$3" "" "$4" "$5" "System packages" "$6" "$lat" "$sum" ""
+}
+
+# ---------- scanning ----------
+scan_host() {
+  local pk
+  apt-get update -qq >/dev/null 2>&1
+  pk=$(LC_ALL=C apt list --upgradable 2>/dev/null | awk -F/ 'NR>1{print $1}')
+  apt_report host_apt host_apt - host "$H" "PVE $(pveversion | awk -F/ '{print $2}')" "$pk"
+}
+
+scan_ct() {
+  local id=$1 name dn out f d s res iv lv ref sum ch
+  name=$(pct config $id | awk '/^hostname:/{print $2}'); dn="$name (CT $id)"
+  out=$(pct exec $id -- sh -c 'command -v apt-get >/dev/null || exit 0; export LC_ALL=C
+        apt-get update -qq >/dev/null 2>&1; cat /etc/debian_version; apt list --upgradable 2>/dev/null | awk -F/ "NR>1{print \$1}"' 2>/dev/null)
+  [ -n "$out" ] && apt_report "ct${id}_apt" ct_apt $id ct$id "$dn" "Debian $(head -1 <<<"$out")" "$(tail -n +2 <<<"$out")"
+
+  for f in $(pct exec $id -- sh -c 'command -v docker >/dev/null && ls /opt/*/docker-compose.yml /opt/*/compose.yml 2>/dev/null' 2>/dev/null); do
+    d=${f%/*}; s=$(tr -c 'a-zA-Z0-9_\n' '_' <<<"${d##*/}")
+    res=$(pct exec $id -- bash -c "$DOCKER_CHECK" _ "$d" 2>/dev/null); [ -n "$res" ] || continue
+    IFS='|' read -r ref iv lv <<<"$(head -1 <<<"$res")"
+    sum=$(awk -F'|' '{printf "%s: %s -> %s; ", $1, $2, $3}' <<<"$res")
+    ch=$(awk -F'|' '$2!=$3' <<<"$res")
+    [ -n "$ch" ] && [ "$iv" = "$lv" ] && lv="$lv (sidecar update)"
+    report "ct${id}_docker_$s" ct_docker $id "$d" ct$id "$dn" "App $s" "$iv" "$lv" "$sum" ""
+  done
+
+  if pct exec $id -- dpkg -s emby-server >/dev/null 2>&1; then
+    iv=$(pct exec $id -- dpkg-query -W -f='${Version}' emby-server)
+    lv=$(curl -fsSL -m 20 https://api.github.com/repos/MediaBrowser/Emby.Releases/releases/latest 2>/dev/null | jq -r '.tag_name // empty')
+    [ -n "$lv" ] || lv=$iv
+    report "ct${id}_emby" ct_emby $id "$lv" ct$id "$dn" "Emby Server" "$iv" "$lv" "Emby Server $lv" \
+      "https://github.com/MediaBrowser/Emby.Releases/releases/tag/$lv"
+  fi
+}
+
+scan() {
+  load; mkdir -p $STATE; : > $STATE/items.new
+  log "scan started on $H"
+  pub "$BASE/status" online
+  pub "homeassistant/button/$H/rescan/config" "$(jq -nc --arg h "$H" --arg b "$BASE" '
+    {name:"Rescan updates", unique_id:("homelab_"+$h+"_rescan"), object_id:($h+"_rescan_updates"),
+     command_topic:($b+"/rescan/cmd"), availability_topic:($b+"/status"),
+     device:{identifiers:["homelab_"+$h+"_host"], name:$h, manufacturer:"homelab", model:"Proxmox VE host"}}')"
+  scan_host
+  for id in $(pct list | awk 'NR>1 && $2=="running"{print $1}'); do scan_ct $id; done
+  if [ -f $STATE/items ]; then            # remove entities of things that are gone (stopped/deleted containers)
+    cut -d'|' -f1 $STATE/items | while read -r old; do
+      grep -q "^$old|" $STATE/items.new || { pub "$DISC/$old/config" ""; pub "$BASE/$old/state" ""; log "  removed $old"; }
+    done
+  fi
+  mv $STATE/items.new $STATE/items
+  log "scan finished: $(wc -l < $STATE/items) items"
+}
+
+# ---------- installing ----------
+install_item() {
+  local id=$1 line kind ct arg can rc
+  load
+  line=$(grep "^$id|" $STATE/items) || { log "refused: unknown item '$id'"; return 1; }
+  IFS='|' read -r _ kind ct arg can <<<"$line"
+  [ "$can" = 1 ] || { log "refused: install not allowed for $id (NOINSTALL)"; return 1; }
+  [ -f $STATE/$id.json ] && pub "$BASE/$id/state" "$(jq -c '.in_progress=true' $STATE/$id.json)"
+  log "installing $id ($kind)"
+  if [ "$ct" != "-" ] && [ -n "${SNAPSHOT_STORAGE:-}" ]; then
+    log "  snapshot of CT $ct to $SNAPSHOT_STORAGE"
+    vzdump $ct --mode snapshot --storage "$SNAPSHOT_STORAGE" --compress zstd --notes-template "before update: $id" --quiet 1 \
+      || { log "  snapshot FAILED - not updating"; scan; return 1; }
+  fi
+  case $kind in
+    host_apt)  DEBIAN_FRONTEND=noninteractive apt-get -y -o Dpkg::Options::=--force-confold full-upgrade ;;
+    ct_apt)    pct exec $ct -- bash -c 'DEBIAN_FRONTEND=noninteractive apt-get -y -o Dpkg::Options::=--force-confold full-upgrade' ;;
+    ct_docker) pct exec $ct -- bash -c "cd '$arg' && { docker compose up -d 2>/dev/null || docker-compose up -d; } && docker image prune -f" ;;
+    ct_emby)   curl -fsSL -o /tmp/emby.deb "https://github.com/MediaBrowser/Emby.Releases/releases/download/$arg/emby-server-deb_${arg}_amd64.deb" \
+                 && pct push $ct /tmp/emby.deb /tmp/emby.deb && pct exec $ct -- dpkg -i /tmp/emby.deb; rm -f /tmp/emby.deb ;;
+    *)         log "  unknown kind $kind"; false ;;
+  esac
+  rc=$?; log "install $id finished (exit $rc)"
+  scan
+  return $rc
+}
+
+# ---------- listening ----------
+listen() {
+  load
+  pub "$BASE/status" online
+  log "listening on $BASE/+/cmd"
+  mosquitto_sub -h "$MQTT_HOST" -u "$MQTT_USER" -P "$MQTT_PASS" -v -t "$BASE/+/cmd" \
+      --will-topic "$BASE/status" --will-payload offline --will-retain |
+  while read -r topic msg; do
+    id=${topic#"$BASE"/}; id=${id%/cmd}
+    if [ "$id" = rescan ]; then log "rescan requested"; flock $LOCK "$0" scan & continue; fi
+    [ "$msg" = install ] || { log "ignored '$msg' for $id"; continue; }
+    log "install requested for $id"
+    flock $LOCK "$0" install "$id" &
+  done
+}
+
+# ---------- setup ----------
+setup() {
+  local T=6 pw
+  step 1 $T "Checking"
+  [ "$(id -u)" = 0 ] || die "run with sudo"
+  command -v pct >/dev/null || die "this is not a Proxmox host"
+  ok "host $H"
+  step 2 $T "Installing mosquitto-clients and jq (apt, ~30 s)"
+  DEBIAN_FRONTEND=noninteractive apt-get -y -qq install mosquitto-clients jq >/dev/null && ok "installed"
+  step 3 $T "Configuration ($CONF)"
+  if [ -r $CONF ]; then ok "already exists - kept"; else
+    read -r -s -p "      MQTT password for user 'agent-$H': " pw; echo
+    local snap=backup noi=""
+    [ "$H" = pve02 ] && snap=ssd
+    [ "$H" = pve01 ] && noi="ct170_apt ct172_apt"
+    umask 077
+    cat > $CONF <<EOF
+# homelab-updates configuration
+MQTT_HOST=192.168.10.164
+MQTT_USER=agent-$H
+MQTT_PASS='$pw'
+# vzdump storage for the snapshot before a container update (empty = no snapshot)
+SNAPSHOT_STORAGE=$snap
+# shown in HA but without an Install button (GPU containers: NVIDIA libs must match the host driver)
+NOINSTALL="$noi"
+EOF
+    unset pw; ok "written (root only)"; fi
+  load
+  mosquitto_pub -h "$MQTT_HOST" -u "$MQTT_USER" -P "$MQTT_PASS" -r -t "$BASE/status" -m online 2>/dev/null \
+    && ok "broker accepts agent-$H" || die "broker refused agent-$H (user/ACL missing on CT 164, or wrong password: edit $CONF)"
+  step 4 $T "Installing the agent and systemd units"
+  [ "$(readlink -f "$0")" = /usr/local/sbin/homelab-updates ] || install -m 755 "$0" /usr/local/sbin/homelab-updates
+  cat > /etc/systemd/system/homelab-updates-listen.service <<'EOF'
+[Unit]
+Description=homelab-updates: wait for Install commands from Home Assistant
+After=network-online.target
+Wants=network-online.target
+[Service]
+ExecStart=/usr/local/sbin/homelab-updates listen
+Restart=always
+RestartSec=15
+[Install]
+WantedBy=multi-user.target
+EOF
+  cat > /etc/systemd/system/homelab-updates-scan.service <<'EOF'
+[Unit]
+Description=homelab-updates: check for updates and publish to Home Assistant
+After=network-online.target
+[Service]
+Type=oneshot
+Nice=10
+ExecStart=/usr/bin/flock /run/homelab-updates.lock /usr/local/sbin/homelab-updates scan
+EOF
+  cat > /etc/systemd/system/homelab-updates-scan.timer <<'EOF'
+[Unit]
+Description=homelab-updates: daily scan
+[Timer]
+OnCalendar=*-*-* 06:15
+OnBootSec=10min
+Persistent=true
+[Install]
+WantedBy=timers.target
+EOF
+  systemctl daemon-reload
+  systemctl enable --now homelab-updates-listen.service homelab-updates-scan.timer >/dev/null 2>&1
+  systemctl is-active -q homelab-updates-listen && ok "listener running, daily scan at 06:15" || die "listener did not start: journalctl -u homelab-updates-listen"
+  step 5 $T "First scan (apt update in every container + docker pulls: 1-3 min, one line per item)"
+  flock $LOCK /usr/local/sbin/homelab-updates scan
+  step 6 $T "Summary"
+  echo "      items published: $(wc -l < $STATE/items)   logs: journalctl -u homelab-updates-listen -u homelab-updates-scan"
+  echo "      In HA: Settings > Devices & services > MQTT > devices '$H' and '<name> (CT <id>)'; updates appear under Settings > Updates."
+}
+
+case "${1:-}" in
+  setup)   setup ;;
+  scan)    scan ;;
+  listen)  listen ;;
+  install) [ -n "${2:-}" ] || die "usage: $0 install <item>"; install_item "$2" ;;
+  *)       sed -n '2,22p' "$0" ;;
+esac

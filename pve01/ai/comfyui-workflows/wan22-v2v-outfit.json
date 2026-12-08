@@ -1,0 +1,354 @@
+{
+ "1": {
+  "class_type": "UNETLoader",
+  "inputs": {
+   "unet_name": "wan2.2_fun_control_high_noise_14B_fp8_scaled.safetensors",
+   "weight_dtype": "default"
+  }
+ },
+ "2": {
+  "class_type": "UNETLoader",
+  "inputs": {
+   "unet_name": "wan2.2_fun_control_low_noise_14B_fp8_scaled.safetensors",
+   "weight_dtype": "default"
+  }
+ },
+ "3": {
+  "class_type": "LoraLoaderModelOnly",
+  "inputs": {
+   "model": [
+    "1",
+    0
+   ],
+   "lora_name": "wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise.safetensors",
+   "strength_model": 1.0
+  }
+ },
+ "4": {
+  "class_type": "LoraLoaderModelOnly",
+  "inputs": {
+   "model": [
+    "2",
+    0
+   ],
+   "lora_name": "wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors",
+   "strength_model": 1.0
+  }
+ },
+ "5": {
+  "class_type": "PathchSageAttentionKJ",
+  "inputs": {
+   "model": [
+    "24",
+    0
+   ],
+   "sage_attention": "auto",
+   "allow_compile": false
+  }
+ },
+ "6": {
+  "class_type": "PathchSageAttentionKJ",
+  "inputs": {
+   "model": [
+    "25",
+    0
+   ],
+   "sage_attention": "auto",
+   "allow_compile": false
+  }
+ },
+ "7": {
+  "class_type": "ModelSamplingSD3",
+  "inputs": {
+   "model": [
+    "5",
+    0
+   ],
+   "shift": 8.0
+  }
+ },
+ "8": {
+  "class_type": "ModelSamplingSD3",
+  "inputs": {
+   "model": [
+    "6",
+    0
+   ],
+   "shift": 8.0
+  }
+ },
+ "9": {
+  "class_type": "CLIPLoader",
+  "inputs": {
+   "clip_name": "umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+   "type": "wan",
+   "device": "default"
+  }
+ },
+ "10": {
+  "class_type": "CLIPTextEncode",
+  "inputs": {
+   "clip": [
+    "9",
+    0
+   ],
+   "text": "TRIGGERWORD, a man dancing in a living room, wearing <describe the outfit>, realistic, natural lighting, consistent clothing, smooth motion"
+  }
+ },
+ "11": {
+  "class_type": "CLIPTextEncode",
+  "inputs": {
+   "clip": [
+    "9",
+    0
+   ],
+   "text": "blurry, low quality, flickering, color shift between frames, distorted faces, extra limbs, deformed hands, text, watermark, realistic photo"
+  }
+ },
+ "12": {
+  "class_type": "VAELoader",
+  "inputs": {
+   "vae_name": "wan_2.1_vae.safetensors"
+  }
+ },
+ "13": {
+  "class_type": "VHS_LoadVideo",
+  "inputs": {
+   "video": "input.mp4",
+   "force_rate": 16,
+   "custom_width": 0,
+   "custom_height": 0,
+   "frame_load_cap": 81,
+   "skip_first_frames": 0,
+   "select_every_nth": 1
+  }
+ },
+ "14": {
+  "class_type": "WanAutoSize",
+  "inputs": {
+   "image": [
+    "13",
+    0
+   ],
+   "resolution": "480p",
+   "orientation": "auto"
+  }
+ },
+ "15": {
+  "class_type": "ImageScale",
+  "inputs": {
+   "image": [
+    "13",
+    0
+   ],
+   "upscale_method": "lanczos",
+   "width": [
+    "14",
+    0
+   ],
+   "height": [
+    "14",
+    1
+   ],
+   "crop": "center"
+  }
+ },
+ "16": {
+  "class_type": "DWPreprocessor",
+  "inputs": {
+   "image": [
+    "15",
+    0
+   ],
+   "detect_hand": "enable",
+   "detect_body": "enable",
+   "detect_face": "enable",
+   "resolution": 512,
+   "bbox_detector": "yolox_l.onnx",
+   "pose_estimator": "dw-ll_ucoco_384_bs5.torchscript.pt"
+  }
+ },
+ "17": {
+  "class_type": "ImageScale",
+  "inputs": {
+   "image": [
+    "16",
+    0
+   ],
+   "upscale_method": "bilinear",
+   "width": [
+    "14",
+    0
+   ],
+   "height": [
+    "14",
+    1
+   ],
+   "crop": "disabled"
+  }
+ },
+ "18": {
+  "class_type": "Wan22FunControlToVideo",
+  "inputs": {
+   "positive": [
+    "10",
+    0
+   ],
+   "negative": [
+    "11",
+    0
+   ],
+   "vae": [
+    "12",
+    0
+   ],
+   "control_video": [
+    "17",
+    0
+   ],
+   "width": [
+    "14",
+    0
+   ],
+   "height": [
+    "14",
+    1
+   ],
+   "length": 81,
+   "batch_size": 1
+  }
+ },
+ "19": {
+  "class_type": "KSamplerAdvanced",
+  "inputs": {
+   "model": [
+    "7",
+    0
+   ],
+   "positive": [
+    "18",
+    0
+   ],
+   "negative": [
+    "18",
+    1
+   ],
+   "latent_image": [
+    "18",
+    2
+   ],
+   "add_noise": "enable",
+   "noise_seed": 42,
+   "steps": 4,
+   "cfg": 1.0,
+   "sampler_name": "euler",
+   "scheduler": "simple",
+   "start_at_step": 0,
+   "end_at_step": 2,
+   "return_with_leftover_noise": "enable"
+  }
+ },
+ "20": {
+  "class_type": "KSamplerAdvanced",
+  "inputs": {
+   "model": [
+    "8",
+    0
+   ],
+   "positive": [
+    "18",
+    0
+   ],
+   "negative": [
+    "18",
+    1
+   ],
+   "latent_image": [
+    "19",
+    0
+   ],
+   "add_noise": "disable",
+   "noise_seed": 0,
+   "steps": 4,
+   "cfg": 1.0,
+   "sampler_name": "euler",
+   "scheduler": "simple",
+   "start_at_step": 2,
+   "end_at_step": 10000,
+   "return_with_leftover_noise": "disable"
+  }
+ },
+ "21": {
+  "class_type": "VAEDecode",
+  "inputs": {
+   "samples": [
+    "20",
+    0
+   ],
+   "vae": [
+    "12",
+    0
+   ]
+  }
+ },
+ "22": {
+  "class_type": "VHS_VideoCombine",
+  "inputs": {
+   "images": [
+    "21",
+    0
+   ],
+   "frame_rate": 16,
+   "loop_count": 0,
+   "filename_prefix": "v2v/outfit",
+   "format": "video/h264-mp4",
+   "pix_fmt": "yuv420p",
+   "crf": 17,
+   "save_metadata": true,
+   "trim_to_audio": false,
+   "pingpong": false,
+   "save_output": true
+  }
+ },
+ "23": {
+  "class_type": "VHS_VideoCombine",
+  "inputs": {
+   "images": [
+    "17",
+    0
+   ],
+   "frame_rate": 16,
+   "loop_count": 0,
+   "filename_prefix": "v2v/pose",
+   "format": "video/h264-mp4",
+   "pix_fmt": "yuv420p",
+   "crf": 23,
+   "save_metadata": false,
+   "trim_to_audio": false,
+   "pingpong": false,
+   "save_output": false
+  }
+ },
+ "24": {
+  "class_type": "LoraLoaderModelOnly",
+  "inputs": {
+   "model": [
+    "3",
+    0
+   ],
+   "lora_name": "SELECT_CLOTHING_LORA_HIGH.safetensors",
+   "strength_model": 0.8
+  }
+ },
+ "25": {
+  "class_type": "LoraLoaderModelOnly",
+  "inputs": {
+   "model": [
+    "4",
+    0
+   ],
+   "lora_name": "SELECT_CLOTHING_LORA_LOW.safetensors",
+   "strength_model": 0.8
+  }
+ }
+}

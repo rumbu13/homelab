@@ -1,0 +1,311 @@
+{
+  "1": {
+    "class_type": "UNETLoader",
+    "_meta": {
+      "title": "Model High (4-step distilled)"
+    },
+    "inputs": {
+      "unet_name": "wan22_i2v_high_4step_fp8.safetensors",
+      "weight_dtype": "default"
+    }
+  },
+  "2": {
+    "class_type": "UNETLoader",
+    "_meta": {
+      "title": "Model Low (4-step distilled)"
+    },
+    "inputs": {
+      "unet_name": "wan22_i2v_low_4step_fp8.safetensors",
+      "weight_dtype": "default"
+    }
+  },
+  "3": {
+    "class_type": "LoraLoaderModelOnly",
+    "_meta": {
+      "title": "Dance LoRA High"
+    },
+    "inputs": {
+      "model": [
+        "1",
+        0
+      ],
+      "lora_name": "SELECT_DANCE_LORA_HIGH.safetensors",
+      "strength_model": 1.0
+    }
+  },
+  "4": {
+    "class_type": "LoraLoaderModelOnly",
+    "_meta": {
+      "title": "Dance LoRA Low"
+    },
+    "inputs": {
+      "model": [
+        "2",
+        0
+      ],
+      "lora_name": "SELECT_DANCE_LORA_LOW.safetensors",
+      "strength_model": 1.0
+    }
+  },
+  "5": {
+    "class_type": "PathchSageAttentionKJ",
+    "_meta": {
+      "title": "Sage High"
+    },
+    "inputs": {
+      "model": [
+        "3",
+        0
+      ],
+      "sage_attention": "auto",
+      "allow_compile": false
+    }
+  },
+  "6": {
+    "class_type": "PathchSageAttentionKJ",
+    "_meta": {
+      "title": "Sage Low"
+    },
+    "inputs": {
+      "model": [
+        "4",
+        0
+      ],
+      "sage_attention": "auto",
+      "allow_compile": false
+    }
+  },
+  "7": {
+    "class_type": "ModelSamplingSD3",
+    "_meta": {
+      "title": "Shift High"
+    },
+    "inputs": {
+      "model": [
+        "5",
+        0
+      ],
+      "shift": 5.0
+    }
+  },
+  "8": {
+    "class_type": "ModelSamplingSD3",
+    "_meta": {
+      "title": "Shift Low"
+    },
+    "inputs": {
+      "model": [
+        "6",
+        0
+      ],
+      "shift": 5.0
+    }
+  },
+  "9": {
+    "class_type": "CLIPLoader",
+    "_meta": {
+      "title": "Text encoder"
+    },
+    "inputs": {
+      "clip_name": "umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+      "type": "wan",
+      "device": "default"
+    }
+  },
+  "10": {
+    "class_type": "CLIPTextEncode",
+    "_meta": {
+      "title": "Prompt"
+    },
+    "inputs": {
+      "clip": [
+        "9",
+        0
+      ],
+      "text": "a man dancing energetically, full body visible, smooth natural dance moves, rhythmic arm and leg movement, consistent face and clothing, static camera, well lit"
+    }
+  },
+  "11": {
+    "class_type": "CLIPTextEncode",
+    "_meta": {
+      "title": "Negative"
+    },
+    "inputs": {
+      "clip": [
+        "9",
+        0
+      ],
+      "text": "blurry, low quality, distorted body, extra limbs, deformed hands, flickering, static frame, text, watermark"
+    }
+  },
+  "12": {
+    "class_type": "VAELoader",
+    "_meta": {
+      "title": "VAE"
+    },
+    "inputs": {
+      "vae_name": "wan_2.1_vae.safetensors"
+    }
+  },
+  "13": {
+    "class_type": "LoadImage",
+    "_meta": {
+      "title": "Your photo"
+    },
+    "inputs": {
+      "image": "me.png"
+    }
+  },
+  "14": {
+    "class_type": "WanImageToVideo",
+    "_meta": {
+      "title": "Image to video (size from Auto size, 81 frames = 5 s)"
+    },
+    "inputs": {
+      "positive": [
+        "10",
+        0
+      ],
+      "negative": [
+        "11",
+        0
+      ],
+      "vae": [
+        "12",
+        0
+      ],
+      "start_image": [
+        "13",
+        0
+      ],
+      "width": [
+        "19",
+        0
+      ],
+      "height": [
+        "19",
+        1
+      ],
+      "length": 81,
+      "batch_size": 1
+    }
+  },
+  "15": {
+    "class_type": "KSamplerAdvanced",
+    "_meta": {
+      "title": "Sampler High (steps 0-2)"
+    },
+    "inputs": {
+      "model": [
+        "7",
+        0
+      ],
+      "positive": [
+        "14",
+        0
+      ],
+      "negative": [
+        "14",
+        1
+      ],
+      "latent_image": [
+        "14",
+        2
+      ],
+      "add_noise": "enable",
+      "noise_seed": 42,
+      "steps": 4,
+      "cfg": 1.0,
+      "sampler_name": "euler",
+      "scheduler": "simple",
+      "start_at_step": 0,
+      "end_at_step": 2,
+      "return_with_leftover_noise": "enable"
+    }
+  },
+  "16": {
+    "class_type": "KSamplerAdvanced",
+    "_meta": {
+      "title": "Sampler Low (steps 2-4)"
+    },
+    "inputs": {
+      "model": [
+        "8",
+        0
+      ],
+      "positive": [
+        "14",
+        0
+      ],
+      "negative": [
+        "14",
+        1
+      ],
+      "latent_image": [
+        "15",
+        0
+      ],
+      "add_noise": "disable",
+      "noise_seed": 0,
+      "steps": 4,
+      "cfg": 1.0,
+      "sampler_name": "euler",
+      "scheduler": "simple",
+      "start_at_step": 2,
+      "end_at_step": 10000,
+      "return_with_leftover_noise": "disable"
+    }
+  },
+  "17": {
+    "class_type": "VAEDecode",
+    "_meta": {
+      "title": "Decode"
+    },
+    "inputs": {
+      "samples": [
+        "16",
+        0
+      ],
+      "vae": [
+        "12",
+        0
+      ]
+    }
+  },
+  "18": {
+    "class_type": "VHS_VideoCombine",
+    "_meta": {
+      "title": "Save MP4 (16 fps)"
+    },
+    "inputs": {
+      "images": [
+        "17",
+        0
+      ],
+      "frame_rate": 16,
+      "loop_count": 0,
+      "filename_prefix": "dance/dance",
+      "format": "video/h264-mp4",
+      "pix_fmt": "yuv420p",
+      "crf": 17,
+      "save_metadata": true,
+      "trim_to_audio": false,
+      "pingpong": false,
+      "save_output": true
+    }
+  },
+  "19": {
+    "class_type": "WanAutoSize",
+    "_meta": {
+      "title": "Auto size (480p / 720p)"
+    },
+    "inputs": {
+      "image": [
+        "13",
+        0
+      ],
+      "resolution": "480p",
+      "orientation": "auto"
+    }
+  }
+}

@@ -1,0 +1,47 @@
+/* filebrowser-unifi.css - UniFi Network look for FileBrowser Quantum (dark, Inter, blue accent, tight radii) */
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap");
+
+:root {
+  --primary-color: #006fff;
+  --alt-background: #f4f5f6;
+  --surfacePrimary: #ffffff;
+  --surfaceSecondary: #eef0f2;
+  --textPrimary: #212327;
+  --textSecondary: #6e727a;
+}
+
+.dark-mode {
+  --alt-background: #1a1b1e;
+  --surfacePrimary: #1f2024;
+  --surfaceSecondary: #26282c;
+  --textPrimary: rgba(255, 255, 255, 0.90);
+  --textSecondary: rgba(255, 255, 255, 0.55);
+  --divider: #2e3035;
+}
+
+html, body, button, input, select, textarea {
+  font-family: "Inter", -apple-system, "Segoe UI", sans-serif !important;
+  font-size: 13px;
+  letter-spacing: 0;
+}
+
+/* Flat, thin-bordered panels like UniFi cards */
+.card, .btn, input, select, textarea {
+  border-radius: 6px !important;
+  box-shadow: none !important;
+}
+.dark-mode .card { border: 1px solid #2e3035; }
+
+.btn-primary, button.primary {
+  background-color: #006fff !important;
+  border-color: #006fff !important;
+  color: #fff !important;
+}
+
+header {
+  font-weight: 500;
+  box-shadow: none !important;
+  border-bottom: 1px solid var(--divider, #2e3035);
+}
+
+a { color: #4797ff; }

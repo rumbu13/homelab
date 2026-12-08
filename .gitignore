@@ -1,0 +1,7 @@
+# never commit secrets or local state
+*.pass
+*.env
+.env
+*token*.txt
+__pycache__/
+*.pyc
