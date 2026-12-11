@@ -66,7 +66,7 @@ touch /etc/mosquitto/passwd'
 printf '%s\n%s\n' "$APW" "$APW" | pct exec $ID -- mosquitto_passwd /etc/mosquitto/passwd admin >/dev/null 2>&1 \
   || pct exec $ID -- mosquitto_passwd -b /etc/mosquitto/passwd admin "$APW"
 unset APW
-pct exec $ID -- bash -c 'chown root:mosquitto /etc/mosquitto/passwd /etc/mosquitto/acl; chmod 640 /etc/mosquitto/passwd /etc/mosquitto/acl'
+pct exec $ID -- bash -c 'chown mosquitto:mosquitto /etc/mosquitto/passwd /etc/mosquitto/acl; chmod 600 /etc/mosquitto/passwd; chmod 640 /etc/mosquitto/acl'
 # helper for later: mqtt-user <name>  (asks for a password, adds/updates the user, reloads)
 pct exec $ID -- bash -c 'cat > /usr/local/sbin/mqtt-user <<"EOF"
 #!/bin/sh
