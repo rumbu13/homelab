@@ -1,7 +1,8 @@
 #!/bin/bash
 # nvr-watchdog.sh - put the NVR's Samba back by itself after a UniFi OS update wipes it.
 #   Every 10 min on pve01: is the NVR up (ping) but SMB (port 445) down, two checks in a row?
-#   -> ssh to the NVR, run /data/samba-hack/reapply.sh, then remount /mnt/nvr/* on pve01 and restart Frigate.
+#   -> ssh to the NVR, run /data/samba-hack/reapply.sh, remount /mnt/nvr/* on pve01, then reboot every container
+#      that binds /mnt/nvr/* (running containers keep the old, dead mount until they restart).
 #   NVR offline/rebooting (no ping) = nothing is done. Everything is logged: journalctl -u nvr-watchdog
 #
 #   Login: the NVR's SSH password (UniFi OS console setting), kept root-only in /root/.nvr-ssh-pass.
@@ -22,7 +23,12 @@ remount() {
     umount -l $m 2>/dev/null; mount $m 2>/dev/null; ls $m >/dev/null 2>&1
     mountpoint -q $m && log "  ✓ $m" || log "  ✗ $m still not mounted"; done
   pvesm status 2>/dev/null | grep -q "^nvr-backup .*active" || { pvesm set nvr-backup --disable 1; pvesm set nvr-backup --disable 0; } 2>/dev/null
-  pct status 175 2>/dev/null | grep -q running && pct exec 175 -- docker restart frigate >/dev/null 2>&1 && log "  ✓ frigate restarted"
+  # running containers keep the OLD (dead) NVR mount: reboot every CT that binds /mnt/nvr/* so it sees the new one
+  for c in /etc/pve/lxc/*.conf; do
+    grep -q "/mnt/nvr/" "$c" || continue; id=$(basename "$c" .conf)
+    pct status $id 2>/dev/null | grep -q running || continue
+    pct reboot $id >/dev/null 2>&1 && log "  ✓ CT $id rebooted (fresh NVR mounts)" || log "  ✗ CT $id reboot failed"
+  done
 }
 
 reapply() {
