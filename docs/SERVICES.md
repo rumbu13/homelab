@@ -71,7 +71,6 @@ The **Access** columns are the design; `docs/gen-services.sh` checks them agains
 | UrBackup (PC backups) | CT 141 pve01 | http://192.168.10.141:55414 (clients: urbackup.home.rumbu.ro:55415) | https://urbackup.rumbu.ro | LAN | UrBackup admin |
 | CrowdSec (in NPM container) | CT 119 pve01 | `cscli` in CT 119 | — | protects the Public hosts | — |
 | Backrest (restic UI) | pve01 host | http://192.168.1.197:9898 | https://backups.rumbu.ro | LAN | Backrest admin |
-| Update agents (HA update entities) | pve01, pve02 hosts | MQTT `homelab/updates/<host>/…` | — | no | MQTT agent users |
 
 ## Storage map (pve01)
 

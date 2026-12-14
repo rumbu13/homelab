@@ -42,8 +42,7 @@ Names: `app.rumbu.ro` = app through NPM (proxy.rumbu.ro), `host.home.rumbu.ro` =
 
 - `pve01/`, `pve02/` - container setup scripts per host
 - `backup/` - restic (NVR + Digi offsite), vzdump targets, Kuma push hook, Backrest
-- `updates/homelab-updates` - Home Assistant update entities over MQTT (`setup` on each host)
-- `maintenance/` - recurring jobs: Debian 12 -> 13 upgrade, NVIDIA driver update, internal NPM + DNS entry (`forge-proxy.sh`; copy with sed for other apps)
+- `maintenance/` - recurring jobs (`remove-homelab-updates.sh` removes the old HA update agent): Debian 12 -> 13 upgrade, NVIDIA driver update, internal NPM + DNS entry (`forge-proxy.sh`; copy with sed for other apps)
 - `nvr/` - NVR Samba accounts; `nvr-watchdog.sh` re-applies the Samba hack after UniFi OS updates (timer on pve01)
 - `ha/`, `inventory/` - HA theme, inventory/export scripts
 - `docs/SERVICES.md` - every service: where it runs, internal address, proxy URL, outside access; `docs/gen-services.sh` checks it live
