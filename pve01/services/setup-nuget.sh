@@ -75,7 +75,7 @@ cat <<EOF
               -> put it in Vaultwarden ("NuGet push key"); it stays in /opt/bagetter/.env in CT $ID
 
   Next (optional, recommended): DNS + HTTPS, LAN only - reuses the forge proxy script:
-    cd /root/homelab && sed 's/forge/nuget/g; s/192.168.10.173/192.168.10.145/; s/7860/80/' maintenance/forge-proxy.sh | bash
+    cd /root/homelab && bash <(sed 's/forge/nuget/g; s/192.168.10.173/192.168.10.145/; s/7860/80/' maintenance/forge-proxy.sh)
 
   On your dev machines:
     dotnet nuget add source https://nuget.rumbu.ro/v3/index.json -n homelab
