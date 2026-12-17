@@ -69,6 +69,7 @@ The **Access** columns are the design; `docs/gen-services.sh` checks them agains
 | ntfy (push notifications) | CT 162 pve02 | 192.168.10.162 | https://ntfy.rumbu.ro | **Public** (deny-all, users only) | rumbu, kuma, seerr |
 | Grafana + VictoriaMetrics | CT 142 pve02 | http://192.168.10.142:3000 | https://grafana.rumbu.ro | LAN | Grafana admin (viewing without login inside the house) |
 | UrBackup (PC backups) | CT 141 pve01 | http://192.168.10.141:55414 (clients: urbackup.home.rumbu.ro:55415) | https://urbackup.rumbu.ro | LAN | UrBackup admin |
+| NuGet feed (BaGetter) | CT 145 pve01 | http://192.168.10.145/v3/index.json | https://nuget.rumbu.ro/v3/index.json | LAN | push: API key (`/opt/bagetter/.env` in CT 145); read: none |
 | CrowdSec (in NPM container) | CT 119 pve01 | `cscli` in CT 119 | — | protects the Public hosts | — |
 | Backrest (restic UI) | pve01 host | http://192.168.1.197:9898 | https://backups.rumbu.ro | LAN | Backrest admin |
 
