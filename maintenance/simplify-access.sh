@@ -42,9 +42,9 @@ add_key() { # file key
   grep -qF "$2" "$1" 2>/dev/null || echo "$2" >> "$1"; }
 touch /root/.ssh/authorized_keys /home/rumbu/.ssh/authorized_keys
 # no prompts: if the other host already lets us in, swap root keys automatically
-if ssh -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=accept-new root@$OIP true 2>/dev/null; then
-  add_key /root/.ssh/authorized_keys "$(ssh root@$OIP 'test -f /root/.ssh/id_ed25519 || ssh-keygen -q -t ed25519 -N "" -f /root/.ssh/id_ed25519; cat /root/.ssh/id_ed25519.pub')"
-  ssh root@$OIP "grep -qF '$(cat /root/.ssh/id_ed25519.pub)' /root/.ssh/authorized_keys || echo '$(cat /root/.ssh/id_ed25519.pub)' >> /root/.ssh/authorized_keys"
+if ssh -n -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=accept-new root@$OIP true 2>/dev/null; then
+  add_key /root/.ssh/authorized_keys "$(ssh -n root@$OIP 'test -f /root/.ssh/id_ed25519 || ssh-keygen -q -t ed25519 -N "" -f /root/.ssh/id_ed25519; cat /root/.ssh/id_ed25519.pub')"
+  ssh -n root@$OIP "grep -qF '$(cat /root/.ssh/id_ed25519.pub)' /root/.ssh/authorized_keys || echo '$(cat /root/.ssh/id_ed25519.pub)' >> /root/.ssh/authorized_keys"
   ok "root keys swapped with $OTHER"
 else
   warn "can't reach root@$OTHER yet - keys not swapped (other steps still done)"
@@ -84,7 +84,7 @@ else warn "no nvr-backup password on this host - skipped"; fi
 
 step 6 "Summary"
 echo
-ssh -o BatchMode=yes -o ConnectTimeout=5 $OTHER true 2>/dev/null && ok "ssh $OTHER works without password" \
+ssh -n -o BatchMode=yes -o ConnectTimeout=5 $OTHER true 2>/dev/null && ok "ssh $OTHER works without password" \
   || warn "ssh $OTHER not yet passwordless - run this script on $OTHER and paste this host's key there"
 cat <<EOF
 
