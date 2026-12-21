@@ -17,11 +17,13 @@ command -v pveversion >/dev/null || die "not a Proxmox host"
 ok "$(hostname), $(pveversion | cut -d/ -f2)"
 
 step 2 "Testing the chipset watchdog (iTCO_wdt)"
-if modprobe iTCO_wdt 2>/dev/null && ls /dev/watchdog* >/dev/null 2>&1 && dmesg | grep -qi "iTCO_wdt.*Found"; then
-  ok "iTCO_wdt found: $(dmesg | grep -i 'iTCO_wdt.*Found' | tail -1 | sed 's/^\[[^]]*\] //')"
+export PATH=/usr/sbin:/sbin:$PATH          # 'su' without '-' leaves /usr/sbin out of PATH
+modprobe i2c_i801 2>/dev/null; modprobe iTCO_wdt 2>/dev/null; sleep 1
+if grep -qi itco /sys/class/watchdog/*/identity 2>/dev/null; then
+  ok "iTCO_wdt available: $(grep -il itco /sys/class/watchdog/*/identity | head -1 | cut -d/ -f5) ($(cat $(grep -il itco /sys/class/watchdog/*/identity | head -1)))"
 else
-  dmesg | grep -i itco | tail -3 | sed 's/^/      /'
-  die "no usable chipset watchdog (often 'NO_REBOOT flag' = disabled in BIOS) - nothing changed"
+  journalctl -k -b --no-pager | grep -iE "itco|no_reboot" | tail -3 | sed 's/^/      /'
+  die "no usable chipset watchdog (often 'NO_REBOOT' = disabled by BIOS) - nothing changed"
 fi
 
 step 3 "Telling Proxmox's watchdog-mux to use it (/etc/default/pve-ha-manager)"
