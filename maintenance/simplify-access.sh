@@ -1,5 +1,6 @@
 #!/bin/bash
-# simplify-access.sh - less friction inside the home LAN. Run as root on pve01, then on pve02 (sudo -i first).
+# simplify-access.sh - less friction inside the home LAN. No prompts, safe to re-run.
+#   Run as root on pve01:  bash maintenance/simplify-access.sh && ssh pve02 bash -s < maintenance/simplify-access.sh
 #   1. rumbu: passwordless sudo
 #   2. root shells always get the full PATH (no more 'pct/modprobe: command not found' after 'su')
 #   3. SSH: root on pve01 <-> root on pve02 trust each other; your laptop/PC key works for rumbu and root;
@@ -40,14 +41,16 @@ mkdir -p /root/.ssh /home/rumbu/.ssh && chmod 700 /root/.ssh /home/rumbu/.ssh
 add_key() { # file key
   grep -qF "$2" "$1" 2>/dev/null || echo "$2" >> "$1"; }
 touch /root/.ssh/authorized_keys /home/rumbu/.ssh/authorized_keys
-echo
-echo "      This host's root key (you will paste it on $OTHER):"
-echo "      $(cat /root/.ssh/id_ed25519.pub)"
-echo
-read -r -p "      Paste $OTHER's root key (line starting with ssh-ed25519), or Enter to skip: " K
-if [ -n "$K" ]; then add_key /root/.ssh/authorized_keys "$K"; ok "root@$OTHER can log in here"; else warn "skipped - run again later to add it"; fi
-read -r -p "      Paste your laptop/PC public key (ssh-ed25519/ssh-rsa ...), or Enter to skip: " P
-if [ -n "$P" ]; then add_key /root/.ssh/authorized_keys "$P"; add_key /home/rumbu/.ssh/authorized_keys "$P"; ok "your key works for root and rumbu"; fi
+# no prompts: if the other host already lets us in, swap root keys automatically
+if ssh -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=accept-new root@$OIP true 2>/dev/null; then
+  add_key /root/.ssh/authorized_keys "$(ssh root@$OIP 'test -f /root/.ssh/id_ed25519 || ssh-keygen -q -t ed25519 -N "" -f /root/.ssh/id_ed25519; cat /root/.ssh/id_ed25519.pub')"
+  ssh root@$OIP "grep -qF '$(cat /root/.ssh/id_ed25519.pub)' /root/.ssh/authorized_keys || echo '$(cat /root/.ssh/id_ed25519.pub)' >> /root/.ssh/authorized_keys"
+  ok "root keys swapped with $OTHER"
+else
+  warn "can't reach root@$OTHER yet - keys not swapped (other steps still done)"
+fi
+# rumbu gets the same keys root already trusts (your laptop/PC)
+for k in $(grep -oE "^(ssh-ed25519|ssh-rsa|ecdsa-[^ ]+) [A-Za-z0-9+/=]+" /root/.ssh/authorized_keys | tr ' ' '#'); do add_key /home/rumbu/.ssh/authorized_keys "${k//#/ }"; done
 chown -R rumbu:rumbu /home/rumbu/.ssh; chmod 600 /root/.ssh/authorized_keys /home/rumbu/.ssh/authorized_keys 2>/dev/null
 grep -q "simplify-access hosts" /root/.ssh/config 2>/dev/null || cat >> /root/.ssh/config <<EOF
 # simplify-access hosts (appended; existing entries such as the GitHub deploy key are kept)
