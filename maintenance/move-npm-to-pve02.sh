@@ -9,6 +9,7 @@
 #   Part 2, on pve02:  bash maintenance/move-npm-to-pve02.sh import
 #   Undo (if needed):  on pve02: pct stop 119; pct set 119 --onboot 0   then on pve01: pct set 119 --onboot 1; pct start 119
 set -u
+export PATH=/usr/local/sbin:/usr/sbin:/sbin:$PATH   
 ID=119
 STORE=nvr-backup
 step() { echo; echo "[$1] $2"; }
