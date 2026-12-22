@@ -76,8 +76,12 @@ chmod 755 /usr/local/bin/nut-ntfy
 [ -n "$TOK" ] && ok "ntfy alerts on" || warn "no ntfy token - alerts only in syslog"
 
 step 4 "Starting and reading the UPS"
+# USB access for the nut user (the UPS was plugged in before NUT was installed)
+echo 'SUBSYSTEM=="usb", ATTR{idVendor}=="0764", MODE="0664", GROUP="nut"' > /etc/udev/rules.d/90-nut-ups.rules
+udevadm control --reload-rules; udevadm trigger --subsystem-match=usb --action=add; sleep 2
+upsdrvctl stop >/dev/null 2>&1
 systemctl restart nut-driver-enumerator.service 2>/dev/null; sleep 2
-systemctl restart nut-server nut-monitor; sleep 3
+systemctl restart nut-driver@ups nut-server nut-monitor; sleep 5
 upsc ups@localhost >/dev/null 2>&1 || die "can't read the UPS - check: journalctl -u nut-server -u 'nut-driver@*' -n 30"
 ok "status $(upsc ups@localhost ups.status 2>/dev/null) · charge $(upsc ups@localhost battery.charge 2>/dev/null)% · runtime $(upsc ups@localhost battery.runtime 2>/dev/null)s · load $(upsc ups@localhost ups.load 2>/dev/null)%"
 
