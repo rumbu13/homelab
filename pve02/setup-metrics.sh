@@ -195,7 +195,7 @@ services:
 EOF
 pct exec $ID -- mkdir -p /opt/metrics/vm /opt/metrics/grafana /opt/metrics/dashboards
 for f in scrape.yml pve.yml datasource.yml dashboards.yml docker-compose.yml; do pct push $ID $T/$f /opt/metrics/$f --perms 600; done
-pct exec $ID -- chmod 644 /opt/metrics/scrape.yml /opt/metrics/datasource.yml /opt/metrics/dashboards.yml
+pct exec $ID -- chmod 644 /opt/metrics/pve.yml /opt/metrics/scrape.yml /opt/metrics/datasource.yml /opt/metrics/dashboards.yml
 rm -rf $T; unset P1 P2 UP
 # dashboards from grafana.com: Node Exporter Full, Proxmox (pve-exporter), NVIDIA GPU, UniFi clients/sites
 pct exec $ID -- bash -c 'cd /opt/metrics/dashboards
