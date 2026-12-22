@@ -29,6 +29,7 @@ fi
 step 3 "Telling Proxmox's watchdog-mux to use it (/etc/default/pve-ha-manager)"
 F=/etc/default/pve-ha-manager
 touch $F; cp $F $F.before-watchdog
+[ -n "$(tail -c1 $F)" ] && echo >> $F      # the stock file has no final newline
 if grep -q "^WATCHDOG_MODULE=" $F; then sed -i "s/^WATCHDOG_MODULE=.*/WATCHDOG_MODULE=iTCO_wdt/" $F
 else echo "WATCHDOG_MODULE=iTCO_wdt" >> $F; fi
 ok "WATCHDOG_MODULE=iTCO_wdt (backup: $F.before-watchdog)"
