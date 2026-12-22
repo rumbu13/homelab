@@ -18,6 +18,7 @@ The **Access** columns are the design; `docs/gen-services.sh` checks them agains
 | Proxmox pve02 | host | https://pve02.home.rumbu.ro:8006 (192.168.1.144) | — | VPN | root / rumbu |
 | UNVR (Protect + Samba hack) | NVR | https://192.168.1.202 · `\\192.168.1.202\media`, `backup`, `cameras` | nvr.rumbu.ro | VPN | local admin · svc-* accounts |
 | Nginx Proxy Manager | CT 119 **pve02** (moved Dec 21) | http://192.168.10.119:81 (admin) · proxy.rumbu.ro (80/443) | — | **443 open** (serves the Public hosts only) | NPM admin |
+| UPS / NUT server | pve02 host (USB) | ups@192.168.1.144:3493 (HA: Network UPS Tools) | — | LAN | none to read; pve01 is a client · alerts to ntfy home-alerts |
 | MQTT broker (Mosquitto) | CT 164 pve02 | mqtt.home.rumbu.ro:1883 (192.168.10.164) | — | no | admin, agent-pve01/02, ha, frigate |
 
 ## Home
