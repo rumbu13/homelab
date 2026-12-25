@@ -66,10 +66,11 @@ EOF
 chmod 600 /root/.ssh/config
 grep -q " $OTHER\b" /etc/hosts || echo "$OIP $OTHER.home.rumbu.ro $OTHER" >> /etc/hosts
 cat > /etc/ssh/sshd_config.d/20-lan.conf <<'EOF'
-# simplify-access: root may log in with a key; passwords allowed only from the home LAN
+# simplify-access: from the home LAN anyone (root too) may log in with a password; from outside keys only
 PermitRootLogin prohibit-password
 Match Address 192.168.0.0/16
   PasswordAuthentication yes
+  PermitRootLogin yes
 Match all
 EOF
 sshd -t && systemctl reload ssh && ok "sshd: keys everywhere, passwords from LAN only, short names pve01/pve02"
