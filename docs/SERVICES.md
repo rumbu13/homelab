@@ -51,7 +51,7 @@ The **Access** columns are the design; `docs/gen-services.sh` checks them agains
 | Prowlarr / Bazarr | CT 120 / 122 | :9696 / :6767 | prowlarr / bazarr .rumbu.ro | LAN | app login |
 | qBittorrent (VueTorrent) | CT 108 | 192.168.10.108 (web UI) | https://qbit.rumbu.ro | LAN | qBittorrent login |
 | MeTube | CT 127 | 192.168.10.127:8081 | https://metube.rumbu.ro | LAN | none |
-| Books (Calibre-Web Automated) | CT 128 | 192.168.10.128:8083 (OPDS /opds, KOSync /kosync) | — | LAN | CWA login |
+| Books (Calibre-Web Automated) | CT 128 | 192.168.10.128:8083 (OPDS /opds, KOSync /kosync) | https://books.rumbu.ro | LAN | CWA login |
 
 ## AI
 
