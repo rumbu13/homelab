@@ -1,5 +1,6 @@
 #!/bin/bash
 # /usr/bin/update for Emby (CT 110): install the latest stable release from GitHub.
+#   update --check   only compares versions, prints installed= / latest=
 # Betas are marked as pre-releases on GitHub, so "latest" is always a stable version.
 set -e
 
@@ -9,6 +10,11 @@ installed=$(dpkg-query -W -f='${Version}' emby-server)
 if [ -z "$latest" ]; then
   echo "✗ Could not read the latest version from GitHub - nothing changed"
   exit 1
+fi
+if [ "${1:-}" = "--check" ]; then
+  echo "installed=$installed"
+  echo "latest=$latest"
+  exit 0
 fi
 if [ "$latest" = "$installed" ]; then
   echo "✓ Emby $installed is already the latest"

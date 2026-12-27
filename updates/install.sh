@@ -12,6 +12,9 @@ cd "$(dirname "$0")"
 # host  CT   kind         folder (Docker only)   service
 SERVICES="
 pve01 108  qbittorrent  -                      qBittorrent
+pve01 110  emby         -                      Emby
+pve01 127  docker       /opt/metube-docker     MeTube
+pve01 135  docker       /opt/vaultwarden-docker Vaultwarden
 pve01 126  docker       /opt/seerr             Seerr
 pve01 128  docker       /opt/cwa               Books (CWA)
 pve01 140  docker       /opt/immich            Immich
@@ -26,7 +29,6 @@ pve01 190  apt          -                      Samba + FileBrowser
 pve01 172  comfyui      -                      ComfyUI
 pve01 173  forge        -                      Forge Neo
 pve01 176  aitoolkit    -                      AI Toolkit
-pve01 191  docker       /opt/erin              Erin
 pve02 119  docker       /opt/npm               NPM + CrowdSec
 pve02 142  docker       /opt/metrics           Grafana + VictoriaMetrics
 pve02 161  docker       /opt/kuma              Uptime Kuma
