@@ -41,12 +41,7 @@ else
   ok "features set, container restarted"
 fi
 
-step 4 "Switching off the old service + copying the data"
-pct exec $ID -- systemctl disable --now vaultwarden >/dev/null 2>&1
-pct exec $ID -- tar -C $OLD_DIR -czf $OLD_DIR/data-before-docker.tgz data
-ok "old service stopped and disabled, data copied to $OLD_DIR/data-before-docker.tgz"
-
-step 5 "Installing Docker"
+step 4 "Installing Docker (the old service keeps running meanwhile)"
 # If the install fails (often apt still busy right after the restart), wait and try once more, showing the error.
 pct exec $ID -- bash -c 'command -v docker >/dev/null || curl -fsSL https://get.docker.com | sh >/tmp/docker-install.log 2>&1' \
   || { echo "      first try failed, retrying in 30 s..."; sleep 30
@@ -54,6 +49,11 @@ pct exec $ID -- bash -c 'command -v docker >/dev/null || curl -fsSL https://get.
        || { pct exec $ID -- tail -15 /tmp/docker-install.log; die "Docker install failed (log above)"; }; }
 pct exec $ID -- docker compose version >/dev/null 2>&1 || die "Docker install failed"
 ok "$(pct exec $ID -- docker --version)"
+
+step 5 "Switching off the old service + copying the data"
+pct exec $ID -- systemctl disable --now vaultwarden >/dev/null 2>&1
+pct exec $ID -- tar -C $OLD_DIR -czf $OLD_DIR/data-before-docker.tgz data
+ok "old service stopped and disabled, data copied to $OLD_DIR/data-before-docker.tgz"
 
 step 6 "Starting Vaultwarden from the official image"
 pct exec $ID -- mkdir -p $DIR
