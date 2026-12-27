@@ -78,8 +78,9 @@ run_item() {
     || { echo "✗ Backup failed - not updating."; return 1; }
   echo "✓ Backup done"
 
+  # No keyboard (</dev/null in "on") and a time limit: an update that waits for a question fails instead of hanging.
   echo "Updating..."
-  on $host "pct exec $ct -- update" 2>&1 || {
+  on $host "timeout 45m pct exec $ct -- update" 2>&1 || {
     local disk newest prefix=""
     disk=$(on $host "pct config $ct | awk -F'[ :]+' '/^rootfs:/ {print \$2}'")
     newest=$(on $host "pvesm list $storage --vmid $ct | awk 'NR>1 {print \$1}' | sort | tail -1")
