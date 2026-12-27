@@ -101,6 +101,9 @@ cmd_install() {
   IFS='|' read -r _ name installed latest note < $STATE/$item
   log=/var/log/update-all/$(date +%F_%H%M)-$item.log
 
+  # Show the spinner in HA right away, even if this has to wait for another update to finish first.
+  report $item "$name" "$installed" "$latest" "${note:+$note - }waiting for another update to finish" true
+
   # One update at a time, whether it came from HA or from update-all.
   exec 9>/run/homelab-updates.lock
   flock 9
