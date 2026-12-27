@@ -34,8 +34,8 @@ pct exec $ID -- bash -c '
 sed 's/^/      /' /tmp/metube.env
 ok "settings read"
 
-step 3 "Backup first (nvr-backup)"
-vzdump $ID --storage nvr-backup --mode snapshot --compress zstd --notes-template "before MeTube -> Docker" >/dev/null 2>&1 \
+step 3 "Backup first (local backup disk)"
+vzdump $ID --storage backup --mode snapshot --compress zstd --notes-template "before MeTube -> Docker" >/dev/null 2>&1 \
   || die "backup failed - stopping, nothing changed"
 ok "backup done"
 

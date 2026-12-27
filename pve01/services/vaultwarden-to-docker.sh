@@ -26,8 +26,8 @@ fi
 OLD=$(pct exec $ID -- $OLD_DIR/bin/vaultwarden --version 2>/dev/null | awk '{print $2}')
 ok "database and settings found, current version: ${OLD:-unknown}"
 
-step 2 "Backup first (nvr-backup)"
-vzdump $ID --storage nvr-backup --mode snapshot --compress zstd --notes-template "before Vaultwarden -> Docker" >/dev/null 2>&1 \
+step 2 "Backup first (local backup disk)"
+vzdump $ID --storage backup --mode snapshot --compress zstd --notes-template "before Vaultwarden -> Docker" >/dev/null 2>&1 \
   || die "backup failed - stopping, nothing changed"
 ok "backup done"
 
