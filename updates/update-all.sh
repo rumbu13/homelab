@@ -58,6 +58,9 @@ if [ -n "$MISSING" ]; then
   echo -n "$MISSING"
   echo
   read -r -p "Press Enter for the checklist..." _
+else
+  echo "✓ Every container on both hosts is covered."
+  sleep 2
 fi
 [ ${#ITEMS[@]} -gt 0 ] || { echo "✗ no containers with an update command found"; exit 1; }
 
