@@ -13,6 +13,11 @@ if [ "${1:-}" = "--check" ]; then
   exit 0
 fi
 
+# "output" is a link to the shared LoRA folder (set up by setup-aitoolkit.sh). Tell git to leave it alone:
+# ignore the link, and don't count the missing output/.gitkeep as a change.
+grep -qx output .git/info/exclude 2>/dev/null || echo output >> .git/info/exclude
+git update-index --skip-worktree output/.gitkeep 2>/dev/null || true
+
 echo "AI Toolkit before: $(git log -1 --format='%h %cs')"
 git pull --autostash
 venv/bin/pip install -q -r requirements.txt
