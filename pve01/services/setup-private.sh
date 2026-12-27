@@ -1,7 +1,9 @@
 #!/bin/bash
 # setup-private.sh - a separate, private media stack in CT 129 on pve01, sharing nothing with the main one:
 #   Whisparr (v3) + its own Prowlarr + its own qBittorrent + Stash (viewer), all in Docker.
-#   Files: ZFS dataset tank/private/whisparr (not on the NVR, not in Emby).
+#   Files: on the NVR, in a "private" folder of the media share (/mnt/nvr/media/private on pve01).
+#          Not in any Emby library. Stash's database stays in the container (databases don't belong on SMB).
+#   Torrent port 6667 (TCP+UDP) is forwarded from the internet on the UDM.
 #   Names (LAN only, through NPM): whisparr / stash / wprowlarr / wqbit .rumbu.ro
 #   Every app gets a login - set the SAME username/password in each on first open (steps printed at the end).
 #   Not on the Dashboard or in Kuma; shows up as "Private" in the update list.
@@ -11,7 +13,8 @@ set -u
 export PATH=/usr/local/sbin:/usr/sbin:/sbin:$PATH
 ID=129
 IP=192.168.10.129
-DATA=/tank/private/whisparr
+DATA=/mnt/nvr/media/private
+TORRENT_PORT=6667
 T=6
 step() { echo; echo "[$1/$T] $2"; }
 ok()   { echo "      ✓ $1"; }
@@ -25,11 +28,10 @@ TPL=$(ls /var/lib/vz/template/cache/ | grep -E '^debian-13-standard_.*_amd64\.ta
 [ -n "$TPL" ] || die "no Debian 13 template"
 ok "CT $ID and $IP are free, template $TPL"
 
-step 2 "Storage: $DATA (downloads + library on one dataset, so imports are instant moves)"
-zfs list tank/private/whisparr >/dev/null 2>&1 || zfs create tank/private/whisparr || die "could not create the dataset"
-mkdir -p $DATA/torrents/incomplete $DATA/torrents/complete $DATA/library $DATA/stash
-chown -R 101000:101000 $DATA        # = uid/gid 1000 inside the container (the apps' PUID/PGID)
-ok "$DATA ready"
+step 2 "Storage on the NVR: $DATA (downloads + library on one share, so imports are instant moves)"
+ls /mnt/nvr/media >/dev/null 2>&1; mountpoint -q /mnt/nvr/media || die "/mnt/nvr/media is not mounted"
+mkdir -p $DATA/torrents/incomplete $DATA/torrents/complete $DATA/library $DATA/stash-generated || die "can't write to the NVR media share"
+ok "$DATA ready (owner: $(stat -c %u:%g $DATA) - the same as the other media apps)"
 
 step 3 "Creating CT $ID (private, $IP, 4 cores, 4 GB RAM, 16 GB disk)"
 pct create $ID local:vztmpl/$TPL --hostname private --ostype debian --unprivileged 1 \
@@ -81,13 +83,14 @@ services:
     environment:
       <<: *env
       WEBUI_PORT: "8080"
+      TORRENTING_PORT: "6667"
     volumes:
       - ./qbittorrent:/config
       - /data:/data
     ports:
       - "8080:8080"
-      - "6881:6881"
-      - "6881:6881/udp"
+      - "6667:6667"
+      - "6667:6667/udp"
 
   stash:
     <<: *common
@@ -96,9 +99,9 @@ services:
     environment:
       <<: *env
       STASH_STASH: /data/library/
-      STASH_GENERATED: /data/stash/generated/
-      STASH_METADATA: /data/stash/metadata/
-      STASH_CACHE: /data/stash/cache/
+      STASH_GENERATED: /data/stash-generated/
+      STASH_METADATA: /root/.stash/metadata/
+      STASH_CACHE: /root/.stash/cache/
     volumes:
       - ./stash:/root/.stash
       - /data:/data
@@ -111,7 +114,7 @@ for port in 6969 9696 8080 9999; do
   curl -s -o /dev/null -m 3 http://$IP:$port/ && ok "answering on :$port" || echo "      ! nothing on :$port yet - check: pct exec $ID -- docker ps"
 done
 
-step 5 "Update command + names"
+step 5 "Update command, names, port forward"
 REPO=$(dirname "$(readlink -f "$0")")/../..
 sed "s#__DIR__#/opt/private#g" $REPO/updates/docker.sh > /tmp/update-$ID
 pct push $ID /tmp/update-$ID /usr/bin/update --perms 755; rm -f /tmp/update-$ID
@@ -122,6 +125,9 @@ for site in "whisparr 6969" "stash 9999" "wprowlarr 9696" "wqbit 8080"; do
   bash $REPO/maintenance/add-site.sh $name $IP $port 2>&1 | sed 's/^/        /' \
     || echo "      ! failed - run later: bash maintenance/add-site.sh $name $IP $port"
 done
+
+echo "      port forward on the UDM:"
+bash $REPO/maintenance/add-portforward.sh private-torrent $IP $TORRENT_PORT 2>&1 | sed 's/^/        /'
 
 step 6 "Your part: one login, set once per app (use the SAME username + password everywhere)"
 QPW=$(pct exec $ID -- docker logs qbittorrent 2>&1 | grep -o 'temporary password is provided for this session: .*' | awk '{print $NF}' | tail -1)
@@ -138,5 +144,6 @@ cat <<EOF
   4. Stash         https://stash.rumbu.ro      setup wizard: library /data/library (paths are already set)
                    Settings > Security: set your username + password.
 
-  Everything sits in $DATA on pve01 (torrents/, library/, stash/).
+  Files: NVR media share, folder "private" (torrents/, library/, stash-generated/).
+  qBittorrent listens on $TORRENT_PORT, forwarded from the internet.
 EOF
