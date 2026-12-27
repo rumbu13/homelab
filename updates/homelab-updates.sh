@@ -31,16 +31,19 @@ notify() {    # notify <title> <message> [priority]
 clean() { echo "$1" | tr -d '"\\'; }
 
 # Tell HA about an item (once is enough, but repeating it is harmless).
+# Each item is its own small device named after the service, so HA's Updates list shows "Immich", "Grafana"...
+# The entity takes the device's name (name: null). Model says where it runs.
 announce() {
-  local item=$1 name=$2 id=homelab_${1//-/_}
+  local item=$1 name=$2 id=homelab_${1//-/_} where
+  if [ "${item#*-}" = host ]; then where="Proxmox host"; else where="CT ${item#*-} on ${item%%-*}"; fi
   publish "homeassistant/update/$id/config" "{
-    \"name\": \"$name\",
+    \"name\": null,
     \"unique_id\": \"$id\",
     \"object_id\": \"$id\",
     \"state_topic\": \"homelab/updates/$item/state\",
     \"command_topic\": \"homelab/updates/$item/install\",
     \"payload_install\": \"install\",
-    \"device\": {\"identifiers\": [\"homelab_updates\"], \"name\": \"Homelab updates\", \"manufacturer\": \"rumbu13/homelab\"}
+    \"device\": {\"identifiers\": [\"$id\"], \"name\": \"$name\", \"model\": \"$where\", \"manufacturer\": \"Homelab\"}
   }"
 }
 

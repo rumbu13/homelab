@@ -8,6 +8,19 @@ HOSTS="pve01 pve02"
 declare -A BACKUP_STORAGE=([pve01]=backup [pve02]=local)   # fast local disks
 RISKY="pve01-175 pve01-172 pve01-173 pve01-176 pve01-host pve02-host"   # Frigate, AI tools, hosts: you decide
 
+# Names shown in Home Assistant and in update-all (anything not listed shows its container hostname).
+declare -A FRIENDLY=(
+  [pve01-108]="qBittorrent"   [pve01-110]="Emby"          [pve01-126]="Seerr"
+  [pve01-127]="MeTube"        [pve01-128]="Books (CWA)"   [pve01-135]="Vaultwarden"
+  [pve01-140]="Immich"        [pve01-141]="UrBackup"      [pve01-145]="NuGet"
+  [pve01-150]="OpenCloud"     [pve01-170]="Ollama"        [pve01-171]="Open WebUI"
+  [pve01-172]="ComfyUI"       [pve01-173]="Forge"         [pve01-174]="Voice (Whisper/Piper)"
+  [pve01-175]="Frigate"       [pve01-176]="AI Toolkit"    [pve01-190]="Samba + FileBrowser"
+  [pve02-119]="NPM + CrowdSec" [pve02-142]="Grafana"      [pve02-161]="Uptime Kuma"
+  [pve02-162]="ntfy"          [pve02-163]="Dashboard"     [pve02-164]="MQTT"
+  [pve02-165]="Mail relay"    [pve01-host]="pve01 (host)" [pve02-host]="pve02 (host)"
+)
+
 # Run a command on a host: directly on pve01, over ssh on pve02.
 # Input is cut off (</dev/null, ssh -n) so a command never swallows the list a loop is reading.
 on() {
@@ -23,10 +36,10 @@ list_items() {
     for ct in $(on $host "pct list | awk 'NR>1 && \$2==\"running\" {print \$1}'"); do
       on $host "pct exec $ct -- test -x /usr/bin/update" 2>/dev/null || continue
       on $host "pct exec $ct -- grep -q 'updates itself' /usr/bin/update" 2>/dev/null && continue
-      name=$(on $host "pct config $ct | awk '/^hostname:/ {print \$2}'")
+      name=${FRIENDLY[$host-$ct]:-$(on $host "pct config $ct | awk '/^hostname:/ {print \$2}'")}
       echo "$host-$ct $name"
     done
-    echo "$host-host $host"
+    echo "$host-host ${FRIENDLY[$host-host]}"
   done
 }
 
