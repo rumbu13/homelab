@@ -67,7 +67,7 @@ After=network-online.target
 Wants=network-online.target
 
 [Service]
-ExecStart=/usr/local/sbin/homelab-updates listen
+ExecStart=/bin/bash /usr/local/sbin/homelab-updates listen
 Restart=always
 RestartSec=30
 
@@ -80,7 +80,7 @@ Description=homelab-updates: check for updates, report to Home Assistant and ntf
 
 [Service]
 Type=oneshot
-ExecStart=/usr/local/sbin/homelab-updates check --notify
+ExecStart=/bin/bash /usr/local/sbin/homelab-updates check --notify
 EOF
 cat > /etc/systemd/system/homelab-updates-check.timer <<EOF
 [Unit]

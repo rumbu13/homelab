@@ -125,7 +125,7 @@ cmd_listen() {
   while read -r topic _; do
     item=$(echo "$topic" | cut -d/ -f3)
     echo "Install requested: $item"
-    "$0" install "$item" &
+    bash "$0" install "$item" &
   done
 }
 
