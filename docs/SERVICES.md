@@ -77,7 +77,11 @@ The **Access** columns are the design; `docs/gen-services.sh` checks them agains
 
 ## Updating
 
-**One command for everything:** `update-all` on pve01 (both hosts). Checklist → for each ticked container:
+**On the phone:** Home Assistant → Settings → Updates. Every container and both hosts show "installed → available";
+Install = backup → update → ntfy with ✓/✗. A check runs every day at 07:30 and sends one ntfy message if anything is new
+(service `homelab-updates-listen` + timer `homelab-updates-check` on pve01; `homelab-updates check` refreshes by hand).
+
+**At a computer:** `update-all` on pve01 (both hosts) - the same list with versions. Checklist → for each ticked container:
 backup to the local disk (`backup` on pve01, `local` on pve02) → its own `update` → ✓/✗. No backup, no update.
 Summary on screen and on ntfy, full log in `/var/log/update-all/`. Before the checklist it lists any
 container that has no update command, so nothing is forgotten.
