@@ -23,6 +23,10 @@ pve01 171  docker       /opt/openwebui         Open WebUI
 pve01 174  docker       /opt/voice             Voice (Whisper/Piper)
 pve01 175  docker       /opt/frigate           Frigate
 pve01 190  apt          -                      Samba + FileBrowser
+pve01 172  comfyui      -                      ComfyUI
+pve01 173  forge        -                      Forge Neo
+pve01 176  aitoolkit    -                      AI Toolkit
+pve01 191  docker       /opt/erin              Erin
 pve02 119  docker       /opt/npm               NPM + CrowdSec
 pve02 142  docker       /opt/metrics           Grafana + VictoriaMetrics
 pve02 161  docker       /opt/kuma              Uptime Kuma
