@@ -40,7 +40,7 @@ The **Access** columns are the design; `docs/gen-services.sh` checks them agains
 | Samba shares | CT 190 pve01 | `\\files.home.rumbu.ro\` family (ro), photos, rumbu/nico/rares (ro), software, downloads, ai, models, private, sorting | — | no | Samba users rumbu, nico, rares |
 | FileBrowser | CT 190 pve01 | http://192.168.10.190:8080 | https://files.rumbu.ro | LAN | rumbu |
 | Immich (photos) | CT 140 pve01 | http://192.168.10.140:2283 | https://photos.rumbu.ro | **Public** | Immich users |
-| Vaultwarden | CT 135 pve01 | http://192.168.10.135:8000 | https://vault.rumbu.ro | check with gen-services.sh | Vaultwarden accounts |
+| Vaultwarden (Docker since Dec 27) | CT 135 pve01 | http://192.168.10.135:8000 | https://vault.rumbu.ro | check with gen-services.sh | Vaultwarden accounts |
 
 ## Media
 
@@ -51,7 +51,7 @@ The **Access** columns are the design; `docs/gen-services.sh` checks them agains
 | Radarr / Sonarr / Lidarr | CT 124 / 125 / 123 | :7878 / :8989 / :8686 | radarr / sonarr / lidarr .rumbu.ro | LAN | app login |
 | Prowlarr / Bazarr | CT 120 / 122 | :9696 / :6767 | prowlarr / bazarr .rumbu.ro | LAN | app login |
 | qBittorrent (VueTorrent) | CT 108 | 192.168.10.108 (web UI) | https://qbit.rumbu.ro | LAN | qBittorrent login |
-| MeTube | CT 127 | 192.168.10.127:8081 | https://metube.rumbu.ro | LAN | none |
+| MeTube (Docker since Dec 27) | CT 127 | 192.168.10.127:8081 | https://metube.rumbu.ro | LAN | none |
 | Books (Calibre-Web Automated) | CT 128 | 192.168.10.128:8083 (OPDS /opds, KOSync /kosync) | https://books.rumbu.ro | LAN | CWA login |
 
 ## AI
@@ -62,7 +62,6 @@ The **Access** columns are the design; `docs/gen-services.sh` checks them agains
 | Forge Neo | CT 173 pve01 | http://192.168.10.173:7860 | https://forge.rumbu.ro | LAN | none |
 | AI Toolkit (LoRA training) | CT 176 pve01 | http://192.168.10.176:8675 | https://aitk.rumbu.ro | LAN | token (`/etc/ai-toolkit.env` in CT 176) |
 | Open WebUI | CT 171 pve01 | 192.168.10.171 | https://ai.rumbu.ro | LAN | Open WebUI users |
-| Ollama | CT 170 pve01 | http://192.168.10.170:11434 | — | no | none |
 
 ## Monitoring and backups
 
@@ -73,8 +72,28 @@ The **Access** columns are the design; `docs/gen-services.sh` checks them agains
 | Grafana + VictoriaMetrics | CT 142 pve02 | http://192.168.10.142:3000 | https://grafana.rumbu.ro | LAN | Grafana admin (viewing without login inside the house) |
 | UrBackup (PC backups) | CT 141 pve01 | http://192.168.10.141:55414 (clients: urbackup.home.rumbu.ro:55415) | https://urbackup.rumbu.ro | LAN | UrBackup admin |
 | NuGet feed (BaGetter) | CT 145 pve01 | http://192.168.10.145/v3/index.json | https://nuget.rumbu.ro/v3/index.json | LAN | push: API key (`/opt/bagetter/.env` in CT 145); read: none |
-| CrowdSec (in NPM container) | CT 119 pve01 | `cscli` in CT 119 | — | protects the Public hosts | — |
+| CrowdSec (in NPM container) | CT 119 pve02 | `cscli` in CT 119 | — | protects the Public hosts | — |
 | Backrest (restic UI) | pve01 host | http://192.168.1.197:9898 | https://backups.rumbu.ro | LAN | Backrest admin |
+
+## Updating
+
+**One command for everything:** `update-all` on pve01 (both hosts). Checklist → for each ticked container:
+backup to the local disk (`backup` on pve01, `local` on pve02) → its own `update` → ✓/✗. No backup, no update.
+Summary on screen and on ntfy, full log in `/var/log/update-all/`. Before the checklist it lists any
+container that has no update command, so nothing is forgotten.
+
+**One container:** `pct exec <CT> -- update` (pve02: `ssh pve02 pct exec <CT> -- update`).
+The update commands live in the repo under `updates/`; `bash updates/install.sh` puts them into the containers.
+
+| How it updates | Containers |
+|---|---|
+| `update-all`, ticked by default | Docker: NPM 119, Seerr 126, Books 128, MeTube 127, Vaultwarden 135, Immich 140 (stays on v4.x), UrBackup 141, Grafana 142, NuGet 145, OpenCloud 150, Kuma 161, ntfy 162, Dashboard 163, Open WebUI 171, Voice 174 · Packages: Samba/FileBrowser 190, MQTT 164, Mail relay 165 · Own: Emby 110, qBittorrent 108, Ollama 170 |
+| `update-all`, **unticked** (tick when you choose) | Frigate 175 (`stable` can jump a major version - read the release notes) · ComfyUI 172, Forge 173, AI Toolkit 176 (check a workflow afterwards) · the hosts pve01/pve02 (packages only, never rebooted; told when a new kernel waits) |
+| Updates itself | Sonarr 125, Radarr 124, Lidarr 123, Prowlarr 120, Bazarr 122 (Settings → General → Updates) |
+| Own Updates screen | Home Assistant |
+
+**Immich to a new major version** (v5…): read the release notes, change `IMMICH_VERSION` in `/opt/immich/.env` in CT 140, then update.
+**Going back after a bad update:** `update-all` prints the exact `pct restore` command for the backup it just made.
 
 ## Storage map (pve01)
 
