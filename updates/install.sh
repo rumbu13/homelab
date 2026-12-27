@@ -17,6 +17,7 @@ pve01 127  docker       /opt/metube-docker     MeTube
 pve01 135  docker       /opt/vaultwarden-docker Vaultwarden
 pve01 126  docker       /opt/seerr             Seerr
 pve01 128  docker       /opt/cwa               Books (CWA)
+pve01 129  docker       /opt/private           Private
 pve01 140  docker       /opt/immich            Immich
 pve01 141  docker       /opt/urbackup          UrBackup
 pve01 145  docker       /opt/bagetter          NuGet

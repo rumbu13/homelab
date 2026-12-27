@@ -11,7 +11,7 @@ RISKY="pve01-175 pve01-172 pve01-173 pve01-176 pve01-host pve02-host"   # Frigat
 # Names shown in Home Assistant and in update-all (anything not listed shows its container hostname).
 declare -A FRIENDLY=(
   [pve01-108]="qBittorrent"   [pve01-110]="Emby"          [pve01-126]="Seerr"
-  [pve01-127]="MeTube"        [pve01-128]="Books (CWA)"   [pve01-135]="Vaultwarden"
+  [pve01-127]="MeTube"        [pve01-128]="Books (CWA)"   [pve01-129]="Private"   [pve01-135]="Vaultwarden"
   [pve01-140]="Immich"        [pve01-141]="UrBackup"      [pve01-145]="NuGet"
   [pve01-150]="OpenCloud"     [pve01-170]="Ollama"        [pve01-171]="Open WebUI"
   [pve01-172]="ComfyUI"       [pve01-173]="Forge"         [pve01-174]="Voice (Whisper/Piper)"
