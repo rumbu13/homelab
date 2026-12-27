@@ -56,7 +56,8 @@ echo "$SERVICES" | while read -r host ct kind dir name; do
   # The update command for this container: the kind's file, with the folder filled in for Docker.
   sed "s#__DIR__#$dir#g" $kind.sh > /tmp/update-$ct
 
-  on $host pct exec $ct -- bash -c "[ -f /usr/bin/update ] && [ ! -f /usr/bin/update.bak ] && cp /usr/bin/update /usr/bin/update.bak; true"
+  # Keep an existing update command as update.bak (cp -n never overwrites an older .bak).
+  on $host pct exec $ct -- cp -n /usr/bin/update /usr/bin/update.bak 2>/dev/null
   if [ "$host" = "$(hostname)" ]; then
     pct push $ct /tmp/update-$ct /usr/bin/update --perms 755
   else
