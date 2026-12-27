@@ -87,7 +87,9 @@ run_item() {
 
   local storage=${BACKUP_STORAGE[$host]}
   echo "Backup of CT $ct to '$storage'..."
-  on $host "vzdump $ct --storage $storage --mode snapshot --compress zstd --notes-template 'before update'" >/dev/null 2>&1 \
+  # --notification-mode legacy-sendmail with no mail address = Proxmox sends no ntfy/mail for this backup.
+  # (We report the result ourselves; the nightly backup jobs keep their notifications.)
+  on $host "vzdump $ct --storage $storage --mode snapshot --compress zstd --notes-template 'before update' --notification-mode legacy-sendmail" >/dev/null 2>&1 \
     || { echo "✗ Backup failed - not updating."; return 1; }
   echo "✓ Backup done"
 
