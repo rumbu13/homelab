@@ -92,6 +92,13 @@ services:
       - "6667:6667"
       - "6667:6667/udp"
 
+  flaresolverr:                     # gets indexers past Cloudflare's "checking your browser" page (Prowlarr uses it)
+    <<: *common
+    image: ghcr.io/flaresolverr/flaresolverr:latest
+    container_name: flaresolverr
+    ports:
+      - "8191:8191"
+
   stash:
     <<: *common
     image: stashapp/stash:latest
