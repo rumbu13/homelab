@@ -6,7 +6,7 @@
 #   4. Summary on screen and on ntfy. Full log in /var/log/update-all/.
 #   update-all --check   only step 1, nothing else.
 #
-# The same checks and updates are available on the phone in Home Assistant (Settings -> Updates),
+# The same checks and updates are available on the phone in Serenity Control (Services -> Updates),
 # through the homelab-updates service.
 #
 # Run as root on pve01:  update-all
@@ -57,9 +57,9 @@ CHOSEN=$(whiptail --title "update-all" --checklist \
 CHOSEN=$(echo $CHOSEN | tr -d '"')
 [ -n "$CHOSEN" ] || { echo "Nothing ticked, nothing done."; exit 0; }
 
-# 3. Backup + update, one item at a time (and never at the same time as an Install from Home Assistant)
+# 3. Backup + update, one item at a time (and never at the same time as an Install from Serenity Control)
 exec 9>/run/homelab-updates.lock
-flock -n 9 || { echo "An update started from Home Assistant is running - waiting for it..."; flock 9; }
+flock -n 9 || { echo "An update started from Serenity Control is running - waiting for it..."; flock 9; }
 SUMMARY=""
 FAILED=0
 for item in $CHOSEN; do
@@ -80,7 +80,7 @@ echo "=== Summary ==="
 echo -n "$SUMMARY"
 echo "Full log: $LOG"
 
-# Refresh what Home Assistant shows (in the background)
+# Refresh what Serenity Control shows (in the background)
 command -v homelab-updates >/dev/null && { flock -u 9; homelab-updates check >/dev/null 2>&1 & }
 
 TOKEN=$(ssh -n pve02 "sed -n 's/^TOK=//p' /usr/local/bin/nut-ntfy" 2>/dev/null)

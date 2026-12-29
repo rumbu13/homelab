@@ -1,5 +1,5 @@
 #!/bin/bash
-# lib.sh - shared by update-all and homelab-updates (the Home Assistant service). Not run on its own.
+# lib.sh - shared by update-all and homelab-updates (for Serenity Control). Not run on its own.
 #
 # An "item" is something that can be updated, named <host>-<CT> (pve01-140) or <host>-host (pve01-host).
 # Every item can be checked (installed / latest) and updated (backup first, then its update command).
@@ -11,7 +11,7 @@ HOSTS="pve01 pve02"
 declare -A BACKUP_STORAGE=([pve01]=backup [pve02]=local)   # fast local disks
 RISKY="pve01-175 pve01-172 pve01-173 pve01-176 pve01-host pve02-host"   # Frigate, AI tools, hosts: you decide
 
-# Names shown in Home Assistant and in update-all (anything not listed shows its container hostname).
+# Names shown in Serenity Control and in update-all (anything not listed shows its container hostname).
 declare -A FRIENDLY=(
   [pve01-108]="qBittorrent"   [pve01-110]="Emby"          [pve01-126]="Seerr"
   [pve01-127]="MeTube"        [pve01-128]="Books (CWA)"   [pve01-129]="Private"   [pve01-135]="Vaultwarden"

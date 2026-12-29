@@ -77,9 +77,10 @@ The **Access** columns are the design; `docs/gen-services.sh` checks them agains
 
 ## Updating
 
-**On the phone:** Home Assistant → Settings → Updates. Every container and both hosts show "installed → available";
+**On the phone:** Serenity Control → Services → Updates. Every container and both hosts show "installed → available";
 Install = backup → update → ntfy with ✓/✗. A check runs every day at 07:30 and sends one ntfy message if anything is new
-(service `homelab-updates-listen` + timer `homelab-updates-check` on pve01; `homelab-updates check` refreshes by hand).
+(timer `homelab-updates-check` on pve01; "Check now" on the page, or `homelab-updates check`, refreshes by hand).
+Each one can be switched there to install by itself at night, never a major version.
 
 **At a computer:** `update-all` on pve01 (both hosts) - the same list with versions. Checklist → for each ticked container:
 backup to the local disk (`backup` on pve01, `local` on pve02) → its own `update` → ✓/✗. No backup, no update.
