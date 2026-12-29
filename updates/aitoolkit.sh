@@ -7,9 +7,11 @@ cd /opt/ai-toolkit
 # update --check: fetch only, compare, change nothing
 if [ "${1:-}" = "--check" ]; then
   git fetch -q
-  echo "installed=$(git rev-parse --short HEAD)"
-  echo "latest=$(git rev-parse --short @{u})"
-  echo "note=$(git rev-list --count HEAD..@{u}) new commits"
+  # There are no versions, so the day of the last commit says how old it is: 2026-12-28 (0f955ad)
+  echo "installed=$(git log -1 --format='%cs (%h)')"
+  echo "latest=$(git log -1 --format='%cs (%h)' @{u})"
+  count=$(git rev-list --count HEAD..@{u})
+  case $count in 0) ;; 1) echo "note=1 new commit" ;; *) echo "note=$count new commits" ;; esac
   exit 0
 fi
 

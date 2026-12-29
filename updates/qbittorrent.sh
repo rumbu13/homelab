@@ -7,7 +7,7 @@ installed=$(/usr/local/bin/qbittorrent-nox --version | awk '{print $2}' | tr -d 
 
 if [ "${1:-}" = "--check" ]; then
   # release names look like "release-5.1.2_v2.0.11": the qBittorrent version is between "release-" and "_"
-  tag=$(curl -fsSL https://api.github.com/repos/userdocs/qbittorrent-nox-static/releases/latest | grep '"tag_name"' | cut -d'"' -f4)
+  tag=$(curl -fsSL https://api.github.com/repos/userdocs/qbittorrent-nox-static/releases/latest | grep -o '"tag_name": *"[^"]*"' | cut -d'"' -f4)
   latest=${tag#release-}
   latest=${latest%%_*}
   echo "installed=$installed"

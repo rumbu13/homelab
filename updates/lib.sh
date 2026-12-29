@@ -4,6 +4,9 @@
 # An "item" is something that can be updated, named <host>-<CT> (pve01-140) or <host>-host (pve01-host).
 # Every item can be checked (installed / latest) and updated (backup first, then its update command).
 
+# Started by systemd there is no HOME, and some programs in the containers don't start without it (Ollama).
+export HOME=/root
+
 HOSTS="pve01 pve02"
 declare -A BACKUP_STORAGE=([pve01]=backup [pve02]=local)   # fast local disks
 RISKY="pve01-175 pve01-172 pve01-173 pve01-176 pve01-host pve02-host"   # Frigate, AI tools, hosts: you decide
@@ -63,11 +66,14 @@ check_item() {
   local item=$1 host=${1%%-*} ct=${1#*-}
   if [ "$ct" = host ]; then
     on $host "apt-get update -qq >/dev/null 2>&1
-      count=\$(apt list --upgradable 2>/dev/null | grep -c upgradable)
+      names=\$(apt list --upgradable 2>/dev/null | grep upgradable | cut -d/ -f1)
+      count=\$(echo \"\$names\" | grep -c .)
       echo installed=current
-      if [ \"\$count\" -gt 0 ]; then echo \"latest=\$count packages\"; else echo latest=current; fi
+      case \$count in 0) echo latest=current ;; 1) echo \"latest=1 package\" ;; *) echo \"latest=\$count packages\" ;; esac
+      note=\$(echo \$names | sed 's/ /, /g')
       newest=\$(ls /boot/vmlinuz-* | sed 's#/boot/vmlinuz-##' | sort -V | tail -1)
-      [ \"\$(uname -r)\" != \"\$newest\" ] && echo \"note=new kernel \$newest installed, waiting for a reboot\"
+      [ \"\$(uname -r)\" != \"\$newest\" ] && note=\"\${note:+\$note. }New kernel \$newest installed, waiting for a reboot\"
+      [ -n \"\$note\" ] && echo \"note=\$note\"
       true"
   else
     on $host "pct exec $ct -- update --check" 2>/dev/null

@@ -4,13 +4,15 @@
 #   update --check   only compares versions, prints installed= / latest=
 set -e
 
-# The installed version. Right after a restart the server isn't answering yet and "ollama -v" only prints a
-# warning with the client version, so take the last version number from whatever it prints.
-installed_version() { ollama -v 2>&1 | grep -o '[0-9][0-9.]*[0-9]' | tail -1; }
+# The installed version, from "ollama version is 0.40.26". Right after a restart the server isn't answering yet, and it
+# is "client version is ..." instead. Nothing when it prints something else, such as an error.
+installed_version() { ollama -v 2>&1 | sed -n 's/.*version is \([0-9][0-9.]*[0-9][^ ]*\).*/\1/p' | tail -1; }
 
 if [ "${1:-}" = "--check" ]; then
-  latest=$(curl -fsSL https://api.github.com/repos/ollama/ollama/releases/latest | grep '"tag_name"' | cut -d'"' -f4)
-  echo "installed=$(installed_version)"
+  latest=$(curl -fsSL https://api.github.com/repos/ollama/ollama/releases/latest | grep -o '"tag_name": *"[^"]*"' | cut -d'"' -f4)
+  installed=$(installed_version)
+  [ -n "$installed" ] && [ -n "$latest" ] || exit 1
+  echo "installed=$installed"
   echo "latest=${latest#v}"
   exit 0
 fi

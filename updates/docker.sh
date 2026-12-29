@@ -11,16 +11,17 @@ else
   compose="docker-compose"
 fi
 
-# A readable name for an image: its version label if it has one, else the start of its id.
+# A readable name for an image: its version label if that is a version (4.0.1, not "main" or a commit),
+# else the day it was built and the start of its id: 2026-12-28 (32bc498b4cf4).
 describe() {
   local version
   version=$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' "$1" 2>/dev/null)
-  if [ -n "$version" ] && [ "$version" != "<no value>" ]; then
-    echo "$version"
-  else
-    docker image inspect -f '{{.Id}}' "$1" | cut -c8-19
-  fi
+  case "$version" in
+    *[0-9].[0-9]*) echo "$version" ;;
+    *) echo "$(built $1) ($(docker image inspect -f '{{.Id}}' "$1" | cut -c8-19))" ;;
+  esac
 }
+built() { docker image inspect -f '{{.Created}}' "$1" | cut -c1-10; }
 
 if [ "${1:-}" = "--check" ]; then
   $compose pull -q >/dev/null 2>&1
@@ -29,8 +30,12 @@ if [ "${1:-}" = "--check" ]; then
     running=$(docker inspect -f '{{.Image}}' $container)
     newest=$(docker image inspect -f '{{.Id}}' "$(docker inspect -f '{{.Config.Image}}' $container)")
     if [ "$running" != "$newest" ]; then
-      changed="$changed $(docker inspect -f '{{.Name}}' $container | tr -d /)"
-      if [ -z "$installed" ]; then installed=$(describe $running); latest=$(describe $newest); fi
+      changed="${changed:+$changed, }$(docker inspect -f '{{.Name}}' $container | tr -d /)"
+      if [ -z "$installed" ]; then
+        installed=$(describe $running); latest=$(describe $newest)
+        # Built again with the same version. Without this it would look as if there were no update.
+        if [ "$installed" = "$latest" ]; then latest="$latest ($(built $newest))"; fi
+      fi
     fi
   done
   if [ -z "$changed" ]; then
@@ -40,7 +45,8 @@ if [ "${1:-}" = "--check" ]; then
   fi
   echo "installed=$installed"
   echo "latest=$latest"
-  if [ -n "$changed" ]; then echo "note=new image for:$changed"; fi
+  # Which one, when there are several
+  if [ -n "$changed" ] && [ "$($compose ps -q | wc -l)" -gt 1 ]; then echo "note=new image for: $changed"; fi
   exit 0
 fi
 

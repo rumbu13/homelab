@@ -1,14 +1,16 @@
 #!/bin/bash
 # /usr/bin/update for a container whose service is a normal Debian package (Mosquitto, Postfix, Samba...).
-#   update --check   only counts the waiting package updates, prints installed= / latest=
+#   update --check   only looks for waiting package updates, prints installed= / latest= / note= (their names)
 set -e
 export DEBIAN_FRONTEND=noninteractive
 
 if [ "${1:-}" = "--check" ]; then
   apt-get update -qq
-  count=$(apt list --upgradable 2>/dev/null | grep -c upgradable || true)
+  names=$(apt list --upgradable 2>/dev/null | grep upgradable | cut -d/ -f1 || true)
+  count=$(echo "$names" | grep -c . || true)
   echo "installed=current"
-  if [ "$count" -gt 0 ]; then echo "latest=$count packages"; else echo "latest=current"; fi
+  case $count in 0) echo "latest=current" ;; 1) echo "latest=1 package" ;; *) echo "latest=$count packages" ;; esac
+  if [ "$count" -gt 0 ]; then echo "note=$(echo $names | sed 's/ /, /g')"; fi
   exit 0
 fi
 apt-get update -qq

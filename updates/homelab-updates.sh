@@ -62,7 +62,7 @@ check_one() {   # check_one <item> <name>   -> reports to HA, prints "<name> <in
   local result installed latest note
   result=$(check_item $1)
   installed=$(field "$result" installed); latest=$(field "$result" latest); note=$(field "$result" note)
-  [ -n "$latest" ] || { installed="check failed"; latest="check failed"; }
+  [ -n "$installed" ] && [ -n "$latest" ] || { installed="check failed"; latest="check failed"; }
   echo "$1|$2|$installed|$latest|$note" > $STATE/$1
   report $1 "$2" "$installed" "$latest" "$note" false
   [ "$installed" != "$latest" ] && echo "$2 $installed → $latest"
