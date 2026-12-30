@@ -28,6 +28,7 @@ check_one() {   # check_one <item> <name>   -> keeps the result, prints "<name> 
   installed=$(field "$result" installed); latest=$(field "$result" latest); note=$(field "$result" note)
   [ -n "$installed" ] && [ -n "$latest" ] || { installed="check failed"; latest="check failed"; }
   echo "$1|$2|$installed|$latest|$note" > $STATE/$1
+  [ "$latest" = "check failed" ] && echo "$2: check failed" >&2   # on the screen, not on the phone
   [ "$installed" != "$latest" ] && echo "$2 $installed → $latest"
   true
 }

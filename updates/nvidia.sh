@@ -21,15 +21,20 @@ gpu_containers() {
 
 name_of_ct() { echo "${FRIENDLY[pve01-$1]:-$(pct config "$1" | awk '/^hostname:/ {print $2}')}"; }
 
+# NVIDIA says in latest.txt which one is recommended, but not every server of NVIDIA has the same copy. So the folder
+# is read too, for a newer one of the same branch. Another branch is only offered when latest.txt says it.
+newest_driver() {   # newest_driver <installed>
+  local recommended
+  recommended=$(curl -fsS -m 20 $NVIDIA/latest.txt | awk 'NR==1 {print $1}')
+  [ -n "$recommended" ] || return 1
+  { echo "$1"; echo "$recommended"; curl -fsS -m 20 $NVIDIA/ | grep -oE "\b(${1%%.*}|${recommended%%.*})(\.[0-9]+)+\b"; } | sort -V | tail -1
+}
+
 # Prints the lines installed=..., latest=... and note=...
 check_nvidia() {
   local installed latest ct version stops="" different=""
   installed=$(driver_of_host)
-  latest=$(curl -fsS -m 20 $NVIDIA/latest.txt | awk 'NR==1 {print $1}')
-  [ -n "$installed" ] && [ -n "$latest" ] || return 1
-
-  # Never back to an older one
-  [ "$(printf '%s\n' "$installed" "$latest" | sort -V | tail -1)" = "$installed" ] && latest=$installed
+  [ -n "$installed" ] && latest=$(newest_driver "$installed") || return 1
 
   for ct in $(gpu_containers); do
     stops+="${stops:+, }$(name_of_ct "$ct")"
