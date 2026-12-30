@@ -1,7 +1,8 @@
 #!/bin/bash
 # lib.sh - shared by update-all and homelab-updates (for Serenity Control). Not run on its own.
 #
-# An "item" is something that can be updated, named <host>-<CT> (pve01-140) or <host>-host (pve01-host).
+# An "item" is something that can be updated, named <host>-<CT> (pve01-140) or <host>-host (pve01-host), or
+# pve01-nvidia: the graphics driver of the host and of its containers together (nvidia.sh).
 # Every item can be checked (installed / latest) and updated (backup first, then its update command).
 
 # Started by systemd there is no HOME, and some programs in the containers don't start without it (Ollama).
@@ -9,7 +10,7 @@ export HOME=/root
 
 HOSTS="pve01 pve02"
 declare -A BACKUP_STORAGE=([pve01]=backup [pve02]=local)   # fast local disks
-RISKY="pve01-175 pve01-172 pve01-173 pve01-176 pve01-host pve02-host"   # Frigate, AI tools, hosts: you decide
+RISKY="pve01-175 pve01-172 pve01-173 pve01-176 pve01-host pve02-host pve01-nvidia"   # Frigate, AI tools, hosts, driver: you decide
 
 # Names shown in Serenity Control and in update-all (anything not listed shows its container hostname).
 declare -A FRIENDLY=(
@@ -23,6 +24,8 @@ declare -A FRIENDLY=(
   [pve02-162]="ntfy"          [pve02-163]="Dashboard"     [pve02-164]="MQTT"
   [pve02-165]="Mail relay"    [pve01-host]="pve01 (host)" [pve02-host]="pve02 (host)"
 )
+
+source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/nvidia.sh"
 
 # Run a command on a host: directly on pve01, over ssh on pve02.
 # Input is cut off (</dev/null, ssh -n) so a command never swallows the list a loop is reading.
@@ -44,6 +47,8 @@ list_items() {
     done
     echo "$host-host ${FRIENDLY[$host-host]}"
   done
+  command -v nvidia-smi >/dev/null && echo "pve01-nvidia NVIDIA driver"
+  true
 }
 
 # Print the containers that update-all can't cover (stopped, or no update command).
@@ -63,9 +68,11 @@ list_missing() {
 
 # Check one item. Prints the lines installed=..., latest=... and maybe note=...
 check_item() {
-  local item=$1 host=${1%%-*} ct=${1#*-}
-  if [ "$ct" = host ]; then
-    on $host "apt-get update -qq >/dev/null 2>&1
+  local item=$1 host=${1%%-*} ct=${1#*-} result warning=""
+  if [ "$ct" = nvidia ]; then
+    check_nvidia
+  elif [ "$ct" = host ]; then
+    result=$(on $host "apt-get update -qq >/dev/null 2>&1
       names=\$(apt list --upgradable 2>/dev/null | grep upgradable | cut -d/ -f1)
       count=\$(echo \"\$names\" | grep -c .)
       echo installed=current
@@ -74,7 +81,11 @@ check_item() {
       newest=\$(ls /boot/vmlinuz-* | sed 's#/boot/vmlinuz-##' | sort -V | tail -1)
       [ \"\$(uname -r)\" != \"\$newest\" ] && note=\"\${note:+\$note. }New kernel \$newest installed, waiting for a reboot\"
       [ -n \"\$note\" ] && echo \"note=\$note\"
-      true"
+      true")
+    [ $host = pve01 ] && warning=$(check_driver_of_new_kernel)
+    echo "$result" | grep -v "^note="
+    warning+="${warning:+. }$(field "$result" note)"
+    [ -z "$warning" ] || echo "note=${warning%. }"
   else
     on $host "pct exec $ct -- update --check" 2>/dev/null
   fi
@@ -84,6 +95,11 @@ check_item() {
 # Returns 0 on success, 1 if the backup failed (nothing was updated), 2 if the update failed.
 run_item() {
   local item=$1 host=${1%%-*} ct=${1#*-}
+  if [ "$ct" = nvidia ]; then
+    update_nvidia 2>&1
+    return
+  fi
+
   if [ "$ct" = host ]; then
     echo "Upgrading the packages of $host (no backup possible, never rebooted)..."
     on $host "export DEBIAN_FRONTEND=noninteractive; apt-get update -qq && apt-get -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold dist-upgrade" 2>&1 \
