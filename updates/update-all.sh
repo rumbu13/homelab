@@ -18,7 +18,8 @@ source "$(dirname "$(readlink -f "$0")")/lib.sh"
 mkdir -p /var/log/update-all
 LOG=/var/log/update-all/$(date +%F_%H%M).log
 
-# 0. Anything not covered?
+# 0. The newest update commands in the containers, then: anything not covered?
+refresh_update_commands
 missing=$(list_missing)
 if [ -n "$missing" ]; then
   echo "Not covered by update-all:"

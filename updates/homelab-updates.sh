@@ -35,6 +35,7 @@ check_one() {   # check_one <item> <name>   -> keeps the result, prints "<name> 
 
 cmd_check() {
   local item name line available="" seen=""
+  refresh_update_commands >&2      # on the screen, not on the phone
   while read -r item name; do
     line=$(check_one $item "$name")
     [ -n "$line" ] && available+="$line"$'\n'

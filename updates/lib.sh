@@ -34,6 +34,15 @@ on() {
   if [ "$host" = "$(hostname)" ]; then bash -c "$*" </dev/null; else ssh -n "$host" "$*"; fi
 }
 
+# After a git pull: the containers get the update commands that are new here. Not while something is being updated,
+# because that may be running the old one. Then the next check does it.
+refresh_update_commands() {
+  (
+    flock -n 9 || exit 0
+    bash "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/install.sh" --changed 9>&- </dev/null
+  ) 9>/run/homelab-updates.lock
+}
+
 # Print one line "<item> <name>" for everything that can be updated, plus a line per host.
 # Containers that are stopped, have no update command, or update themselves are left out.
 list_items() {
