@@ -11,11 +11,13 @@ driver_of_host() { nvidia-smi --query-gpu=driver_version --format=csv,noheader 2
 driver_of_ct()   { pct exec "$1" -- sh -c 'nvidia-smi --query-gpu=driver_version --format=csv,noheader 2>/dev/null | head -1' </dev/null; }
 installer_of()   { echo "$DRIVERS/NVIDIA-Linux-x86_64-$1.run"; }
 
-# The running containers with the tag "gpu"
+# The running containers that use the NVIDIA card: the tag "gpu", or an NVIDIA device in their settings.
+# (Not only the tag: a container that uses the card without it, such as Emby or Frigate for video, keeps the
+# driver busy, and then it can't be replaced.)
 gpu_containers() {
   local ct
   for ct in $(pct list | awk 'NR>1 && $2=="running" {print $1}'); do
-    pct config "$ct" | grep -q '^tags:.*\bgpu\b' && echo "$ct"
+    pct config "$ct" | grep -qE '^tags:.*\bgpu\b|/dev/nvidia|renderD129' && echo "$ct"
   done
 }
 
@@ -77,9 +79,11 @@ unload_driver() {
   done
 }
 
+# All four modules, as at boot. Without nvidia_drm there is no /dev/dri/renderD129, and a container that
+# uses it for video doesn't start.
 load_driver() {
-  modprobe nvidia && modprobe nvidia_uvm && nvidia-modprobe -c0 -u </dev/null
-  systemctl start nvidia-persistence.service
+  modprobe nvidia && modprobe nvidia_modeset && modprobe nvidia_drm && modprobe nvidia_uvm && nvidia-modprobe -c0 -u </dev/null
+  systemctl start nvidia-persistence.service nvidia-persistenced.service 2>/dev/null
 }
 
 install_on_host() {   # install_on_host <version>
