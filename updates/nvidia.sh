@@ -47,10 +47,8 @@ check_nvidia() {
   echo "latest=$latest"
   if [ -n "$different" ]; then
     echo "note=Another version in $different. nvidia-sync puts it right."
-  elif [ -f /var/lib/nvidia-pending ] && [ "$(cat /var/lib/nvidia-pending)" = "$latest" ]; then
-    echo "note=Ready: installed at the next reboot of pve01"
   elif [ "$installed" != "$latest" ]; then
-    echo "note=Install prepares it; it goes in at the next reboot of pve01 ($stops restart then)"
+    echo "note=By hand, in a maintenance window: maintenance/nvidia-update.sh ($stops stop for it)"
   fi
 }
 
@@ -62,63 +60,13 @@ check_driver_of_new_kernel() {
   dkms status -k "$newest" | grep -q '^nvidia.*installed' || echo "No NVIDIA driver for kernel $newest: don't reboot yet, run  dkms autoinstall -k $newest"
 }
 
-# Prepares the newer driver; the install itself happens at the next reboot of pve01 (nvidia-boot.sh), before any
-# container uses the card. Swapping it live crashed the card on 2026-12-31.
-# Returns 0 when it is prepared, 2 if not. pve01 is never rebooted from here.
+# Install does nothing to the driver: on pve01 the old driver can't be unloaded, neither live nor at boot (both hung
+# the machine on 2026-12-31). A new driver is put in by hand, in a maintenance window: maintenance/nvidia-update.sh.
+# Returns 2, so the update shows as "not done" with this explanation.
 update_nvidia() {
-  local installed latest file
-  installed=$(driver_of_host)
+  local latest
   latest=$(field "$(check_nvidia)" latest)
-  [ -n "$latest" ] && [ "$latest" != "$installed" ] || { echo "✗ There is no newer driver"; return 2; }
-
-  echo "Downloading $latest..."
-  mkdir -p $DRIVERS
-  [ -f "$(installer_of "$installed")" ] || cp "/root/nvidia/$(basename "$(installer_of "$installed")")" $DRIVERS/ 2>/dev/null \
-    || { echo "✗ The installer of $installed isn't in $DRIVERS, so there is no way back. Nothing was changed."; return 2; }
-  file=$(installer_of "$latest")
-  [ -f "$file" ] || { curl -fsS -o "$file.part" "$NVIDIA/$latest/$(basename "$file")" && mv "$file.part" "$file"; } \
-    || { rm -f "$file.part"; echo "✗ It can't be downloaded. Nothing was changed."; return 2; }
-  chmod 755 "$file"
-  sh "$file" --check >/dev/null </dev/null || { rm -f "$file"; echo "✗ The download is damaged. Nothing was changed."; return 2; }
-  # Headers for the kernel running now and for the newest one: the reboot may start the newer kernel
-  local newest_kernel
-  newest_kernel=$(ls /boot/vmlinuz-* | sed 's#/boot/vmlinuz-##' | sort -V | tail -1)
-  apt-get -y -qq install "proxmox-headers-$(uname -r)" "proxmox-headers-$newest_kernel" >/dev/null 2>&1 </dev/null
-
-  install_boot_units
-  echo "$latest" > /var/lib/nvidia-pending
-  echo "✓ $latest is ready. It is installed at the next reboot of pve01, before the containers start."
-  echo "  Reboot pve01 when it suits you (the GPU containers are restarted once more after that, automatically)."
-}
-
-# The two boot steps of nvidia-boot.sh. Written every time, so a change in the repo arrives with the next prepare.
-install_boot_units() {
-  install -m 755 "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/nvidia-boot.sh" /usr/local/sbin/nvidia-pending
-  cat > /etc/systemd/system/nvidia-pending-host.service <<'UNIT'
-[Unit]
-Description=Install a prepared NVIDIA driver before the containers start
-After=local-fs.target systemd-modules-load.service
-Before=pve-guests.service nvidia-persistence.service nvidia-persistenced.service
-ConditionPathExists=/var/lib/nvidia-pending
-[Service]
-Type=oneshot
-TimeoutStartSec=20min
-ExecStart=/usr/local/sbin/nvidia-pending host
-[Install]
-WantedBy=multi-user.target
-UNIT
-  cat > /etc/systemd/system/nvidia-pending-guests.service <<'UNIT'
-[Unit]
-Description=Bring the containers to the NVIDIA driver installed at boot
-After=pve-guests.service network-online.target
-ConditionPathExists=/var/lib/nvidia-pending-sync
-[Service]
-Type=oneshot
-TimeoutStartSec=20min
-ExecStart=/usr/local/sbin/nvidia-pending guests
-[Install]
-WantedBy=multi-user.target
-UNIT
-  systemctl daemon-reload
-  systemctl enable nvidia-pending-host.service nvidia-pending-guests.service >/dev/null 2>&1
+  echo "✗ The NVIDIA driver is not updated automatically (it hung pve01 twice)."
+  echo "  To put in ${latest:-the new driver}, on pve01 when a short break is OK:  bash ~/homelab/maintenance/nvidia-update.sh"
+  return 2
 }
