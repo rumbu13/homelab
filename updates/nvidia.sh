@@ -80,7 +80,10 @@ update_nvidia() {
     || { rm -f "$file.part"; echo "✗ It can't be downloaded. Nothing was changed."; return 2; }
   chmod 755 "$file"
   sh "$file" --check >/dev/null </dev/null || { rm -f "$file"; echo "✗ The download is damaged. Nothing was changed."; return 2; }
-  apt-get -y -qq install "proxmox-headers-$(uname -r)" >/dev/null 2>&1 </dev/null
+  # Headers for the kernel running now and for the newest one: the reboot may start the newer kernel
+  local newest_kernel
+  newest_kernel=$(ls /boot/vmlinuz-* | sed 's#/boot/vmlinuz-##' | sort -V | tail -1)
+  apt-get -y -qq install "proxmox-headers-$(uname -r)" "proxmox-headers-$newest_kernel" >/dev/null 2>&1 </dev/null
 
   install_boot_units
   echo "$latest" > /var/lib/nvidia-pending
