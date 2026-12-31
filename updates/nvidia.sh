@@ -47,8 +47,10 @@ check_nvidia() {
   echo "latest=$latest"
   if [ -n "$different" ]; then
     echo "note=Another version in $different. nvidia-sync puts it right."
+  elif [ -f /var/lib/nvidia-pending ] && [ "$(cat /var/lib/nvidia-pending)" = "$latest" ]; then
+    echo "note=Ready: installed at the next reboot of pve01"
   elif [ "$installed" != "$latest" ]; then
-    echo "note=Stops for about 15 minutes: $stops"
+    echo "note=Install prepares it; it goes in at the next reboot of pve01 ($stops restart then)"
   fi
 }
 
@@ -60,40 +62,11 @@ check_driver_of_new_kernel() {
   dkms status -k "$newest" | grep -q '^nvidia.*installed' || echo "No NVIDIA driver for kernel $newest: don't reboot yet, run  dkms autoinstall -k $newest"
 }
 
-# Somebody works on it now: a training, a film
-gpu_is_busy() {
-  local load
-  for _ in 1 2 3 4; do
-    load=$(nvidia-smi --query-gpu=utilization.gpu --format=csv,noheader,nounits </dev/null | head -1)
-    [ "${load:-0}" -ge $GPU_IS_BUSY ] || return 1
-    sleep 3
-  done
-}
-
-unload_driver() {
-  local module
-  systemctl stop nvidia-persistence.service nvidia-persistenced.service 2>/dev/null
-  nvidia-smi -pm 0 >/dev/null 2>&1 </dev/null
-  for module in nvidia_uvm nvidia_drm nvidia_modeset nvidia; do
-    ! grep -q "^$module " /proc/modules || rmmod $module || return 1
-  done
-}
-
-# All four modules, as at boot. Without nvidia_drm there is no /dev/dri/renderD129, and a container that
-# uses it for video doesn't start.
-load_driver() {
-  modprobe nvidia && modprobe nvidia_modeset && modprobe nvidia_drm && modprobe nvidia_uvm && nvidia-modprobe -c0 -u </dev/null
-  systemctl start nvidia-persistence.service nvidia-persistenced.service 2>/dev/null
-}
-
-install_on_host() {   # install_on_host <version>
-  sh "$(installer_of "$1")" --silent --dkms --kernel-module-type=open --no-x-check --no-questions </dev/null \
-    && load_driver && [ "$(driver_of_host)" = "$1" ]
-}
-
-# Returns 0 on success, 2 if it failed. The last lines say how it is now.
+# Prepares the newer driver; the install itself happens at the next reboot of pve01 (nvidia-boot.sh), before any
+# container uses the card. Swapping it live crashed the card on 2026-12-31.
+# Returns 0 when it is prepared, 2 if not. pve01 is never rebooted from here.
 update_nvidia() {
-  local installed latest file containers ct newest failed="" result=0
+  local installed latest file
   installed=$(driver_of_host)
   latest=$(field "$(check_nvidia)" latest)
   [ -n "$latest" ] && [ "$latest" != "$installed" ] || { echo "✗ There is no newer driver"; return 2; }
@@ -109,47 +82,40 @@ update_nvidia() {
   sh "$file" --check >/dev/null </dev/null || { rm -f "$file"; echo "✗ The download is damaged. Nothing was changed."; return 2; }
   apt-get -y -qq install "proxmox-headers-$(uname -r)" >/dev/null 2>&1 </dev/null
 
-  if gpu_is_busy; then
-    echo "✗ The graphics card is working now, a training or a film. Nothing was changed, try again later."
-    return 2
-  fi
+  install_boot_units
+  echo "$latest" > /var/lib/nvidia-pending
+  echo "✓ $latest is ready. It is installed at the next reboot of pve01, before the containers start."
+  echo "  Reboot pve01 when it suits you (the GPU containers are restarted once more after that, automatically)."
+}
 
-  containers=$(gpu_containers)
-  for ct in $containers; do
-    echo "Stopping $(name_of_ct "$ct")..."
-    pct shutdown "$ct" --timeout 90 >/dev/null 2>&1 </dev/null || pct stop "$ct" </dev/null
-  done
-
-  if ! unload_driver; then
-    echo "Still in use by: $(fuser /dev/nvidia* 2>/dev/null | xargs -r ps -o comm= -p | sort -u | xargs)"
-    echo "✗ The old driver can't be unloaded. Nothing was changed."
-    load_driver
-    result=2
-  elif install_on_host "$latest"; then
-    echo "✓ pve01 has $latest"
-    newest=$(ls /boot/vmlinuz-* | sed 's#/boot/vmlinuz-##' | sort -V | tail -1)
-    [ "$newest" = "$(uname -r)" ] || dkms autoinstall -k "$newest" >/dev/null 2>&1 </dev/null
-    check_driver_of_new_kernel
-  else
-    echo "✗ $latest doesn't work on pve01 (/var/log/nvidia-installer.log). Going back to $installed..."
-    unload_driver
-    install_on_host "$installed" && echo "pve01 has $installed again" || echo "✗ $installed doesn't work either. Look at pve01."
-    result=2
-  fi
-
-  for ct in $containers; do pct start "$ct" </dev/null; done
-  [ $result = 0 ] || { echo "The containers run again."; return $result; }
-
-  sleep 15
-  /usr/local/sbin/nvidia-sync </dev/null
-  for ct in $containers; do
-    # What runs in it was started with the old one
-    pct reboot "$ct" </dev/null
-  done
-  sleep 20
-  for ct in $containers; do
-    if [ "$(driver_of_ct "$ct")" = "$latest" ]; then echo "✓ $(name_of_ct "$ct")"; else failed+="${failed:+, }$(name_of_ct "$ct")"; fi
-  done
-  [ -z "$failed" ] || { echo "✗ pve01 has $latest, but not: $failed. Try  nvidia-sync  on pve01."; return 2; }
-  echo "✓ $latest everywhere"
+# The two boot steps of nvidia-boot.sh. Written every time, so a change in the repo arrives with the next prepare.
+install_boot_units() {
+  install -m 755 "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/nvidia-boot.sh" /usr/local/sbin/nvidia-pending
+  cat > /etc/systemd/system/nvidia-pending-host.service <<'UNIT'
+[Unit]
+Description=Install a prepared NVIDIA driver before the containers start
+After=local-fs.target systemd-modules-load.service
+Before=pve-guests.service nvidia-persistence.service nvidia-persistenced.service
+ConditionPathExists=/var/lib/nvidia-pending
+[Service]
+Type=oneshot
+TimeoutStartSec=20min
+ExecStart=/usr/local/sbin/nvidia-pending host
+[Install]
+WantedBy=multi-user.target
+UNIT
+  cat > /etc/systemd/system/nvidia-pending-guests.service <<'UNIT'
+[Unit]
+Description=Bring the containers to the NVIDIA driver installed at boot
+After=pve-guests.service network-online.target
+ConditionPathExists=/var/lib/nvidia-pending-sync
+[Service]
+Type=oneshot
+TimeoutStartSec=20min
+ExecStart=/usr/local/sbin/nvidia-pending guests
+[Install]
+WantedBy=multi-user.target
+UNIT
+  systemctl daemon-reload
+  systemctl enable nvidia-pending-host.service nvidia-pending-guests.service >/dev/null 2>&1
 }
