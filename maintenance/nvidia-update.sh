@@ -47,7 +47,7 @@ prepare)
   apt-get -y -qq install "proxmox-headers-$(uname -r)" "proxmox-headers-$kernel" >/dev/null 2>&1
   ok "kernel headers present (for $kernel too)"
 
-  rm -f $OLD_BLOCK
+  [ -f $OLD_BLOCK ] && { rm -f $OLD_BLOCK; update-initramfs -u >/dev/null 2>&1; }
   grep -q "$BLOCKED" /etc/default/grub || sed -i "s/^GRUB_CMDLINE_LINUX_DEFAULT=\"\(.*\)\"/GRUB_CMDLINE_LINUX_DEFAULT=\"\1 $BLOCKED\"/" /etc/default/grub
   update-grub >/dev/null 2>&1
   grep -q "$BLOCKED" /boot/grub/grub.cfg || die "the block didn't get into the boot menu - nothing else was changed"
