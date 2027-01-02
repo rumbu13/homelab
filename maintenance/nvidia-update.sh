@@ -26,8 +26,11 @@ case "${1:-prepare}" in
 prepare)
   now=$(driver_now)
   [ -n "$now" ] || die "no NVIDIA driver is loaded now - if step 1 already ran, do step 2: $0 install"
-  latest=$(curl -fsS -m 20 $NVIDIA/latest.txt | awk 'NR==1 {print $1}')
-  [ -n "$latest" ] || die "can't reach download.nvidia.com"
+  # The same rule as the update check: the newest driver of the series installed now (620.x) or of NVIDIA's
+  # recommended one, whichever is newer
+  recommended=$(curl -fsS -m 20 $NVIDIA/latest.txt | awk 'NR==1 {print $1}')
+  [ -n "$recommended" ] || die "can't reach download.nvidia.com"
+  latest=$({ echo "$now"; echo "$recommended"; curl -fsS -m 20 $NVIDIA/ | grep -oE "\b(${now%%.*}|${recommended%%.*})(\.[0-9]+)+\b"; } | sort -V | tail -1)
   [ "$latest" != "$now" ] || { echo "  $now is already the newest. Nothing to do."; exit 0; }
   echo "Step 1: $now -> $latest"
 
